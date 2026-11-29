@@ -38,6 +38,7 @@ export class ArtifactViewer {
     this.mode = 'outer';
     this.cut = 0;                // 0 = 안 자름, 1 = 내부 보기 위치까지 자름 (애니메이션)
     this.zoom = 1;
+    this.shownZoom = 1;
     this.velocity = new THREE.Vector2();   // 관성 회전 속도
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -168,6 +169,10 @@ export class ArtifactViewer {
     if (!target) return;
     const [rx, ry, rz] = target.rotation.map(THREE.MathUtils.degToRad);
     this._targetQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+    // 반대편 방향 = 목표 방향에서 세로축으로 180° 더 돌린 것
+    this._oppositeQ = target.acceptOpposite
+      ? this._targetQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI))
+      : null;
   }
 
   // 확대 정도 → 단면 깊이 (축소하면 얕게, 확대하면 깊게)
@@ -182,6 +187,7 @@ export class ArtifactViewer {
     this.velocity.set(0, 0);
     if (instant || !this.model) {
       this.zoom = 1;
+      this.shownZoom = 1;
       this.camDist = this._zoomToDist(1);
       if (this.model) this.model.quaternion.identity();
       this._placeCamera();
@@ -280,8 +286,8 @@ export class ArtifactViewer {
         this.velocity.multiplyScalar(Math.pow(0.92, dt / 16.7));
       }
       // 확대·축소는 부드럽게 따라감
-      const want = this._zoomToDist(this.zoom);
-      this.camDist += (want - this.camDist) * (1 - Math.pow(0.8, dt / 16.7));
+      this.shownZoom += (this.zoom - this.shownZoom) * (1 - Math.pow(0.8, dt / 16.7));
+      this.camDist = this._zoomToDist(this.shownZoom);
       this._placeCamera();
       // 외부 ↔ 내부 전환 애니메이션
       const target = this.mode === 'inner' ? 1 : 0;
@@ -308,7 +314,8 @@ export class ArtifactViewer {
     }
     const e = this.cut * this.cut * (3 - 2 * this.cut);
     // 카메라가 부드럽게 다가가는 것과 맞추기 위해 실제 거리에서 확대값을 역산
-    this.depth = this._zoomToDepth(this.homeDist / this.camDist);
+    // (카메라가 유물에 닿을 만큼 가까워져 멈춰도 깊이는 계속 조절되도록 확대값 기준)
+    this.depth = this._zoomToDepth(this.shownZoom);
     let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, this.depth), e);
     s = Math.min(s, dist - 0.01);
 
@@ -325,11 +332,16 @@ export class ArtifactViewer {
   _checkTarget(toCam) {
     let near = false;
     if (this.target && this.mode === 'inner' && this.cut > 0.95 && !this._anim) {
-      // 지금 보는 방향 / 목표 방향을 유물 기준으로 비교
-      const cur = toCam.clone().applyQuaternion(this.model.quaternion.clone().invert());
-      const want = this.camDir.clone().applyQuaternion(this._targetQ.clone().invert());
-      const angle = THREE.MathUtils.radToDeg(cur.angleTo(want));
-      near = angle < this.target.angleTolerance && Math.abs(this.depth - this.target.depth) < this.target.depthTolerance;
+      // 유물의 회전 상태 전체(보는 방향 + 화면 속 기울기)를 목표와 비교
+      const q = this.model.quaternion;
+      const tol = this.target.angleTolerance, dTol = this.target.depthTolerance;
+      const angle = THREE.MathUtils.radToDeg(q.angleTo(this._targetQ));
+      near = angle < tol && Math.abs(this.depth - this.target.depth) < dTol;
+      // 반대편(앞/뒤를 바꾼 방향)에서 본 단면도 인정 – 깊이는 반대로 계산
+      if (!near && this._oppositeQ) {
+        const angle2 = THREE.MathUtils.radToDeg(q.angleTo(this._oppositeQ));
+        near = angle2 < tol && Math.abs(this.depth - (1 - this.target.depth)) < dTol;
+      }
     }
     const now = performance.now();
     if (near) this._nearSince = this._nearSince || now; else this._nearSince = 0;

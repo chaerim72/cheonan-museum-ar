@@ -6,6 +6,16 @@
   <meta name="theme-color" content="#0d0a08">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>유물 탐색 체험</title>
+  <script>
+    // PC(넓은 화면 + 마우스)에서 열면 휴대폰 틀 미리보기(pc.html)로 이동. ?noframe 을 붙이면 이동하지 않음
+    (function () {
+      var q = location.search;
+      if (window.top === window.self && !/[?&](noframe|framed)/.test(q) &&
+          matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches) {
+        location.replace('pc.html' + q);
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
@@ -91,7 +101,8 @@
   <section class="screen" id="scrView" hidden>
     <div class="toast show" id="viewToast">한 손가락으로 돌리고, 두 손가락으로 확대해 보세요.<br>아래 <em>내부</em>를 누르면 유물 속을 볼 수 있어요.</div>
     <div class="loading" id="loading">3D 유물을 불러오는 중…</div>
-    <div class="target" id="target" aria-label="찾아야 할 단면"><img id="targetImg" alt=""></div>
+    <!-- 찾아야 할 단면. 누르면 시안 1 → 2 → 3 순서로 바뀜 (팀 비교용) -->
+    <button class="target v1" id="target" aria-label="찾아야 할 단면"><img id="targetImg" alt=""></button>
     <button class="btn-reset" id="btnReset" aria-label="처음 방향으로">
       <svg viewBox="30 28 62 58" aria-hidden="true"><path d="M57.6372 39.6777L51.3003 46.0146L55.3352 46.0197H77.8169L81.0059 49.0087L82.3542 50.2751L86.3225 53.9973V71.5417L85.3279 72.6081L78.3501 80.0524H51.7617L45.1172 72.9618L43.7842 71.5417H77.8169V54.5253H50.8286L57.6372 61.3339L52.6077 66.3583L36.75 50.5058L52.6077 34.6481L57.6372 39.6777Z" fill="currentColor"/></svg>
     </button>

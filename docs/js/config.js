@@ -27,8 +27,9 @@ export const ARTIFACTS = [
       icon: 'img/target-galgibi.svg',   // 왼쪽 위에 보여줄 목표 단면 실루엣
       rotation: [0, 180, 0],            // 목표 방향 (뒤쪽에서 본 모습)
       depth: 0.45,                       // 목표 깊이 (0 = 앞면, 1 = 뒷면)
-      angleTolerance: 20,                // 방향 허용 오차 (도)
-      depthTolerance: 0.1,               // 깊이 허용 오차
+      acceptOpposite: true,              // 앞쪽에서 본 같은 단면도 정답으로 인정
+      angleTolerance: 10,                // 방향·기울기 허용 오차 (도) – 작을수록 어려움
+      depthTolerance: 0.05,              // 깊이 허용 오차 – 작을수록 어려움
       title: '갈기비의 <em>숨은 단면</em>을<br>찾았어요!',
       text: '뒤에서 바라본 갈기비의 속 모습이에요.',
     },

@@ -207,18 +207,26 @@ body.mode-intro .steps { visibility: hidden; }
 .btn-reset svg { width: 26px; height: 26px; }
 .btn-reset:active { background: var(--t50); }
 
-/* 왼쪽 위: 찾아야 할 단면 */
+/* 왼쪽 위: 찾아야 할 단면 – 시안 3가지 (v1 원 / v2 큰 원 / v3 둥근 사각형) */
 .target {
   position: absolute; left: 14px; top: calc(var(--safe-t) + 58px);
   width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--t60);
-  display: grid; place-items: center; pointer-events: none;
-  transition: box-shadow .3s, background .3s;
+  display: grid; place-items: center;
+  transition: width .3s, height .3s, border-radius .3s, box-shadow .3s;
 }
 .target::before {
   content: ''; position: absolute; inset: 6px; border-radius: 50%;
-  background: rgba(122,48,0,.55); border: 1.5px solid var(--t60); transition: background .3s;
+  background: rgba(122,48,0,.55); border: 1.5px solid var(--t60);
+  transition: background .3s, border-radius .3s;
 }
-.target img { position: relative; width: 30px; height: 30px; }
+.target img { position: relative; width: 30px; height: 30px; transition: width .3s, height .3s; }
+/* 시안 2: 원 자체를 키움 */
+.target.v2 { width: 84px; height: 84px; }
+.target.v2 img { width: 52px; height: 52px; }
+/* 시안 3: 둥근 정사각형, 실루엣을 크게 */
+.target.v3 { width: 104px; height: 104px; border-radius: 22px; }
+.target.v3::before { inset: 5px; border-radius: 17px; }
+.target.v3 img { width: 84px; height: 84px; }
 body.matched .target { box-shadow: 0 0 18px 4px rgba(240,102,0,.55); }
 body.matched .target::before { background: var(--t60); }
 body.matched .target img { filter: brightness(0) invert(1); }

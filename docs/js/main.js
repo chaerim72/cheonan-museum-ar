@@ -6,6 +6,7 @@ import { Recognizer } from './recognizer.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEW_HINT = document.getElementById('viewToast').innerHTML;
+const FRAMED = new URLSearchParams(location.search).has('framed');
 const video = $('camera');
 const screens = { intro: $('scrIntro'), scan: $('scrScan'), view: $('scrView') };
 
@@ -54,11 +55,16 @@ $('btnStart').addEventListener('click', async () => {
   try {
     await startCamera();
   } catch (e) {
-    const denied = e.name === 'NotAllowedError';
-    showError(denied
-      ? '카메라 권한이 필요해요.<br>브라우저 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.'
-      : (e.message || '카메라를 시작하지 못했어요.'));
-    return;
+    // PC 미리보기에서는 카메라가 없어도 그대로 진행
+    if (FRAMED) {
+      console.warn('[camera] PC 미리보기: 카메라 없이 진행', e);
+    } else {
+      const denied = e.name === 'NotAllowedError';
+      showError(denied
+        ? '카메라 권한이 필요해요.<br>브라우저 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.'
+        : (e.message || '카메라를 시작하지 못했어요.'));
+      return;
+    }
   }
   if (!recognizer) recognizer = new Recognizer();
   startedAt = performance.now();
@@ -173,7 +179,29 @@ function openMatchPopup() {
   $('matchText').innerHTML = current.target.text;
   $('popMatch').hidden = false;
 }
-$('btnMatchAgain').addEventListener('click', () => { $('popMatch').hidden = true; });
+// 다시 들여다보기: 유물 방향을 처음으로 되돌리고 다시 찾을 수 있게
+$('btnMatchAgain').addEventListener('click', () => {
+  $('popMatch').hidden = true;
+  viewer?.reset();
+  matchShown = false;
+});
+
+// 목표 아이콘 시안 비교 (누를 때마다 1 → 2 → 3)
+// ※ 시안이 확정되면 이 부분을 지우고 index.html의 class="target v1"을 원하는 번호로 바꾸면 됩니다.
+const TARGET_VARIANTS = ['v1', 'v2', 'v3'];
+const TARGET_NAMES = ['시안 1 · 기존 원', '시안 2 · 큰 원', '시안 3 · 둥근 사각형'];
+let targetVariant = 0;
+$('target').addEventListener('click', () => {
+  const el = $('target');
+  el.classList.remove(TARGET_VARIANTS[targetVariant]);
+  targetVariant = (targetVariant + 1) % TARGET_VARIANTS.length;
+  el.classList.add(TARGET_VARIANTS[targetVariant]);
+  const toast = $('viewToast');
+  toast.textContent = TARGET_NAMES[targetVariant];
+  toast.classList.add('show');
+  clearTimeout(setMode.timer);
+  setMode.timer = setTimeout(() => toast.classList.remove('show'), 1500);
+});
 $('btnMatchOk').addEventListener('click', () => { $('popMatch').hidden = true; goHome(); });
 
 // 외부 / 내부 토글
