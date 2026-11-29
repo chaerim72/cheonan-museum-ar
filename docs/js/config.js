@@ -1,0 +1,34 @@
+// ─────────────────────────────────────────────
+//  유물 설정 파일
+//  유물을 추가하려면 ARTIFACTS 배열에 항목을 하나 더 넣으면 됩니다.
+//  (문구는 자유롭게 고쳐도 됩니다)
+// ─────────────────────────────────────────────
+
+export const ARTIFACTS = [
+  {
+    id: 'galgibi',
+    name: '갈기비',
+    room: '상설전시실',              // 팝업 위쪽 작은 글씨 (예: 고려실)
+    // 인식 모델(Teachable Machine)에서 이 유물에 붙인 클래스 이름과 똑같이 적어야 합니다.
+    classLabel: '갈기비',
+    // 3D 모델 파일 (docs/models 폴더 안). 파일이 없으면 임시 비석 모양이 나옵니다.
+    model: 'models/galgibi.glb',
+    // 3D 모델 표면 색 (STL에는 색 정보가 없어서 여기서 정합니다)
+    surfaceColor: '#8a8378',
+    // 단면(잘린 면) 색 – 어두운 단색
+    sectionColor: '#2a2420',
+    // 인트로 화면 문구
+    introCaption: '상설전시실 어딘가에 있어요!',
+    introHint: '돌을 깎아 만든 유물을 찾아보세요!',
+    // 인식 성공 팝업 문구
+    foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
+  },
+];
+
+// 인식 설정
+export const RECOGNITION = {
+  modelUrl: 'tm-model/',     // Teachable Machine에서 내보낸 파일(model.json 등)을 넣는 폴더
+  threshold: 0.85,           // 이 확률 이상이면 "찾았다!"
+  samples: 8,                // 스캔 버튼을 누르면 몇 장을 보고 판단할지
+  sampleInterval: 90,        // 각 장 사이 간격(ms)
+};

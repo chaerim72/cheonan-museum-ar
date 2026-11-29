@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0a08">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>유물 탐색 체험</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 카메라 영상 (스캔 화면 배경, 3D 화면에서는 어둡게 깔림) -->
+  <video id="camera" playsinline muted autoplay></video>
+  <!-- 3D 화면 -->
+  <div id="stage"></div>
+
+  <!-- 공통 상단 -->
+  <header class="top">
+    <svg class="logo" viewBox="0 0 64 32" aria-hidden="true">
+      <path d="M6 7 Q32 0 58 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <g fill="currentColor"><circle cx="13" cy="16" r="4"/><circle cx="22.5" cy="16" r="4"/><circle cx="32" cy="16" r="4"/><circle cx="41.5" cy="16" r="4"/><circle cx="51" cy="16" r="4"/></g>
+      <rect x="9" y="24" width="15" height="1.8" fill="#3e8a4f"/><rect x="24" y="24" width="9" height="1.8" fill="#b8342a"/><rect x="33" y="24" width="22" height="1.8" fill="#2c5fa8"/>
+    </svg>
+    <button class="home" id="btnHome" aria-label="처음으로">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 12 14 4l10 8v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g fill="currentColor"><circle cx="10.5" cy="17" r="1.2"/><circle cx="14" cy="17" r="1.2"/><circle cx="17.5" cy="17" r="1.2"/></g><path d="M2 26h24" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
+    <div class="steps" id="steps"><i></i><i></i><i></i></div>
+  </header>
+
+  <!-- ① 인트로 -->
+  <section class="screen" id="scrIntro">
+    <div class="intro-bg"></div>
+    <svg class="intro-arc" viewBox="0 0 393 852" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M-20 760 C 120 560, 250 380, 420 330" fill="none" stroke="#f06600" stroke-width="1.4" opacity=".8"/>
+    </svg>
+    <div class="bandi intro-bandi"></div>
+    <div class="intro-text">
+      <p class="caption" id="introCaption"></p>
+      <h1>오늘의 <em>유물</em>을<br>찾아라!</h1>
+    </div>
+    <div class="intro-bottom">
+      <span class="chip" id="introRoom"></span>
+      <span class="chip wide" id="introHint"></span>
+      <button class="btn-primary" id="btnStart">탐험 시작하기</button>
+    </div>
+  </section>
+
+  <!-- ② 스캔 -->
+  <section class="screen" id="scrScan" hidden>
+    <div class="guide-card" id="scanGuide">
+      <small>반디 안내</small>
+      <strong>유물을 찾았나요?</strong>
+      <span>유물을 화면 가운데 두고 스캔하세요.</span>
+    </div>
+    <div class="frame" id="frame">
+      <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+      <i class="line"></i>
+      <span class="found-pill" id="foundPill">찾았다!</span>
+    </div>
+    <div class="toast" id="scanToast"></div>
+    <button class="btn-scan" id="btnScan" aria-label="스캔">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 13V7a3 3 0 0 1 3-3h6M27 4h6a3 3 0 0 1 3 3v6M36 27v6a3 3 0 0 1-3 3h-6M13 36H7a3 3 0 0 1-3-3v-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M8 20h24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+    </button>
+  </section>
+
+  <!-- ③ 발견 팝업 -->
+  <div class="dim" id="popFound" hidden>
+    <div class="card">
+      <p class="card-room" id="popRoom"></p>
+      <h2 id="popName"></h2>
+      <p class="card-text" id="popText"></p>
+      <div class="stats">
+        <div><small>걸린 시간</small><b id="statTime"></b></div>
+        <div><small>스캔</small><b id="statScan"></b></div>
+        <div><small>힌트</small><b>00개</b></div>
+      </div>
+      <button class="btn-dark" id="btnView">시작하기</button>
+    </div>
+  </div>
+
+  <!-- ④ 3D 보기 -->
+  <section class="screen" id="scrView" hidden>
+    <div class="section-badge" id="sectionBadge">
+      <i class="dot"></i><span>단면 보기 중</span>
+      <span class="depth"><i id="depthBar"></i></span>
+    </div>
+    <div class="toast show" id="viewToast">한 손가락으로 돌리고,<br>두 손가락으로 크게 벌려 <em>유물 속</em>을 들여다보세요.</div>
+    <div class="loading" id="loading">3D 유물을 불러오는 중…</div>
+    <button class="btn-ring" id="btnReset" aria-label="처음 모습으로">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8.5 11.5A9 9 0 1 1 7 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 5.5v6.5h6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>처음으로</span>
+    </button>
+  </section>
+
+  <div class="error" id="errorBox" hidden></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
