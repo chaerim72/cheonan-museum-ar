@@ -124,6 +124,7 @@ $('btnView').addEventListener('click', async () => {
     const v = await getViewer();
     await v.load(current);
     v.reset(true);
+    setMode('outer');
   } catch (e) {
     console.error(e);
     showError('3D 모델을 불러오지 못했어요.<br>' + (e.message || ''));
@@ -139,16 +140,7 @@ function loadViewerModule() {
 async function getViewer() {
   if (viewer) return viewer;
   const { ArtifactViewer } = await loadViewerModule();
-  viewer = new ArtifactViewer($('stage'), {
-    onSectionChange(active, t) {
-      document.body.classList.toggle('sectioning', active);
-      $('depthBar').style.width = Math.round(t * 100) + '%';
-      if (active) {
-        $('viewToast').classList.remove('show');
-        if (!getViewer.buzzed) { navigator.vibrate?.(20); getViewer.buzzed = true; }
-      } else getViewer.buzzed = false;
-    },
-  });
+  viewer = new ArtifactViewer($('stage'));
   // 첫 조작이 시작되면 안내 문구 숨김
   $('stage').addEventListener('pointerdown', () => {
     setTimeout(() => $('viewToast').classList.remove('show'), 2500);
@@ -158,11 +150,21 @@ async function getViewer() {
 
 $('btnReset').addEventListener('click', () => viewer?.reset());
 
+// 외부 / 내부 토글
+function setMode(mode) {
+  const seg = $('modeToggle');
+  seg.classList.toggle('inner', mode === 'inner');
+  for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  document.body.classList.toggle('inner', mode === 'inner');
+  viewer?.setMode(mode);
+  if (mode === 'inner') { $('viewToast').classList.remove('show'); navigator.vibrate?.(15); }
+}
+for (const b of $('modeToggle').querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
+
 // ── 홈 버튼: 처음으로 ──
 $('btnHome').addEventListener('click', () => {
   $('popFound').hidden = true;
   $('errorBox').hidden = true;
-  document.body.classList.remove('sectioning');
   show('intro');
 });
 

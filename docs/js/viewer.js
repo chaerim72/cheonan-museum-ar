@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────
 //  3D 유물 뷰어
-//  - 한 손가락 드래그: 회전 / 두 손가락: 확대·축소
-//  - 많이 확대하면 화면 쪽에서부터 유물이 잘리며 단면이 보임
+//  - 한 손가락 드래그: 손가락을 민 방향 그대로 유물이 돌아감 (관성 포함)
+//  - 두 손가락 벌리기/오므리기(PC는 마우스 휠): 확대·축소
+//  - setMode('outer' | 'inner'): 외부 / 내부(단면) 보기 전환
 //  - reset(): 처음 각도·크기로 부드럽게 복귀
 // ─────────────────────────────────────────────
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -14,20 +14,21 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
-// 확대 단계 (처음 거리 = 1 기준)
-//  MAX_ZOOM_OUT ~ SECTION_START : 일반 확대·축소
-//  SECTION_START ~ MIN_ZOOM     : 카메라는 거의 멈추고, 벌릴수록 단면이 깊어짐
-const MAX_ZOOM_OUT = 1.8;
-const SECTION_START = 0.62;
-const MIN_ZOOM = 0.22;
-// 가장 깊이 잘랐을 때 위치 (0 = 앞면, 0.5 = 가운데, 1 = 뒷면)
-const MAX_DEPTH = 0.7;
+// 확대·축소 범위 (처음 크기 = 1)
+const MAX_ZOOM_OUT = 1.6;   // 이만큼 작아질 수 있음
+const MAX_ZOOM_IN = 2.6;    // 이만큼 커질 수 있음
+// 손가락 1px당 회전 각도 (라디안)
+const ROTATE_SPEED = 0.0085;
+// 내부 보기에서 자르는 위치 (0 = 앞면, 0.5 = 한가운데, 1 = 뒷면)
+const INNER_DEPTH = 0.5;
 
 export class ArtifactViewer {
-  constructor(container, { onSectionChange } = {}) {
+  constructor(container) {
     this.container = container;
-    this.onSectionChange = onSectionChange || (() => {});
-    this.sectionT = 0;
+    this.mode = 'outer';
+    this.cut = 0;                // 0 = 안 자름, 1 = 내부 보기 위치까지 자름 (애니메이션)
+    this.zoom = 1;
+    this.velocity = new THREE.Vector2();   // 관성 회전 속도
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -41,7 +42,7 @@ export class ArtifactViewer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.005, 100);
 
-    // 조명: 박물관 진열장 느낌 (위쪽 따뜻한 키라이트 + 은은한 주변광)
+    // 조명: 카메라는 고정이고 유물이 돌아가므로, 조명도 고정 → 돌릴 때 빛이 자연스럽게 바뀜
     this.scene.add(new THREE.HemisphereLight(0xfff1e0, 0x2a2018, 1.1));
     const key = new THREE.DirectionalLight(0xffe2c0, 2.2);
     key.position.set(1.5, 3, 2);
@@ -49,32 +50,23 @@ export class ArtifactViewer {
     const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
     rim.position.set(-2, 1, -2.5);
     this.scene.add(rim);
-    // 카메라를 따라다니는 약한 조명 (어느 각도에서도 너무 어둡지 않게)
-    const head = new THREE.DirectionalLight(0xffffff, 0.5);
-    this.camera.add(head);
-    this.scene.add(this.camera);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+    fill.position.set(0, 0.3, 1);
+    this.scene.add(fill);
 
-    const controls = new OrbitControls(this.camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.enablePan = false;
-    controls.enableZoom = false;          // 확대/축소는 아래에서 직접 처리
-    controls.rotateSpeed = 0.9;
-    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-    this.controls = controls;
-    this._setupZoom(renderer.domElement);
-
-    // 단면용 평면 (카메라를 바라보는 방향으로 유물을 자름)
+    // 단면용 평면 (항상 화면과 나란하게 유물을 자름)
     this.plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+
+    this._setupInput(renderer.domElement);
 
     this._resize = this._resize.bind(this);
     window.addEventListener('resize', this._resize);
     this._resize();
 
     this._tick = this._tick.bind(this);
+    this._last = performance.now();
     this.renderer.setAnimationLoop(this._tick);
     window.__viewer = this; // 디버그용
-    this.running = true;
   }
 
   // ── 모델 불러오기 ──
@@ -85,11 +77,17 @@ export class ArtifactViewer {
     } catch (e) {
       console.warn('[viewer] 모델 파일을 불러오지 못해 임시 비석 모양을 사용합니다:', e.message);
       geometry = makePlaceholderStele();
+      artifact = { ...artifact, rotation: null };
     }
     this._setGeometry(geometry, artifact);
   }
 
   _setGeometry(geometry, artifact) {
+    // 방향 보정
+    if (artifact.rotation) {
+      const [rx, ry, rz] = artifact.rotation.map(THREE.MathUtils.degToRad);
+      geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+    }
     // 크기 정규화: 가장 긴 변 = 1, 중심 = 원점
     geometry.computeBoundingBox();
     const box = geometry.boundingBox;
@@ -119,18 +117,11 @@ export class ArtifactViewer {
     group.add(new THREE.Mesh(geometry, outer));
     group.add(new THREE.Mesh(geometry, inner));
 
-    // 단면 테두리 (주황색 빛나는 선: 넓은 번짐 + 가는 심선)
+    // 단면 테두리 (주황색 빛나는 선) – 반투명 선은 이음매에 점이 생겨서 불투명 3겹으로 빛 번짐 표현
     this.edgeGeo = new LineSegmentsGeometry();
-    // (반투명 선은 이음매에 점이 생겨서 불투명 3겹으로 빛 번짐을 표현)
-    const glow = new LineSegments2(this.edgeGeo, new LineMaterial({
-      color: 0x7a3000, linewidth: 13, depthTest: false,
-    }));
-    const glow2 = new LineSegments2(this.edgeGeo, new LineMaterial({
-      color: 0xf06600, linewidth: 7, depthTest: false,
-    }));
-    const core = new LineSegments2(this.edgeGeo, new LineMaterial({
-      color: 0xffc7a0, linewidth: 2, depthTest: false,
-    }));
+    const glow = new LineSegments2(this.edgeGeo, new LineMaterial({ color: 0x7a3000, linewidth: 13, depthTest: false }));
+    const glow2 = new LineSegments2(this.edgeGeo, new LineMaterial({ color: 0xf06600, linewidth: 7, depthTest: false }));
+    const core = new LineSegments2(this.edgeGeo, new LineMaterial({ color: 0xffc7a0, linewidth: 2, depthTest: false }));
     this.edgeLines = [glow, glow2, core];
     this.edgeLines.forEach((l, i) => { l.renderOrder = 10 + i; l.visible = false; l.frustumCulled = false; group.add(l); });
 
@@ -138,148 +129,175 @@ export class ArtifactViewer {
     this.model = group;
     this.scene.add(group);
 
-    // 처음 카메라 위치: 정면에서 약간 위
-    // 세로·가로 화각 중 좁은 쪽에 맞춰 유물 전체가 들어오게
+    // 카메라는 정면에서 살짝 위에 고정. 화면 높이의 약 75%를 유물이 차지하도록
     const vfov = THREE.MathUtils.degToRad(this.camera.fov);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const r = geometry.boundingSphere.radius;
-    const fitDist = (r / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
-    this.homeDist = fitDist;
-    this.homeDir = new THREE.Vector3(0.18, 0.12, 1).normalize();
+    const sz = geometry.boundingBox.getSize(new THREE.Vector3());
+    const wide = Math.max(sz.x, sz.z);
+    this.homeDist = Math.max(
+      (sz.y / 2) / Math.tan(vfov / 2) / 0.75,
+      (wide / 2) / Math.tan(hfov / 2) / 0.85,
+    ) + wide / 2;
+    this.camDir = new THREE.Vector3(0, 0.12, 1).normalize();
+    // 확대해도 카메라가 유물 속으로 들어가지 않도록
+    this.minDist = geometry.boundingSphere.radius * 1.02;
     this.reset(true);
     this._resizeLines();
   }
 
+  // ── 외부 / 내부 보기 ──
+  setMode(mode) {
+    this.mode = mode;
+  }
+
   // ── 초기화 (처음 각도·크기로) ──
   reset(instant = false) {
-    const target = new THREE.Vector3(0, 0, 0);
-    const endPos = this.homeDir.clone().multiplyScalar(this.homeDist);
-    this.zoom = 1;
-    if (instant) {
-      this.camDist = this.homeDist;
-      this.controls.target.copy(target);
-      this.camera.position.copy(endPos);
-      this.controls.update();
+    this.velocity.set(0, 0);
+    if (instant || !this.model) {
+      this.zoom = 1;
+      this.camDist = this._zoomToDist(1);
+      if (this.model) this.model.quaternion.identity();
+      this._placeCamera();
       return;
     }
-    // 방향과 거리를 따로 보간 → 유물을 뚫고 지나가지 않고 부드럽게 돌아옴
-    const startDir = this.camera.position.clone().sub(this.controls.target);
-    const startDist = startDir.length();
-    startDir.normalize();
-    const startTarget = this.controls.target.clone();
-    const q = new THREE.Quaternion().setFromUnitVectors(startDir, this.homeDir);
-    const qi = new THREE.Quaternion();
+    const q0 = this.model.quaternion.clone();
+    const z0 = this.zoom;
     const t0 = performance.now(), dur = 700;
-    this.controls.enabled = false;
     this._anim = (now) => {
       const k = Math.min(1, (now - t0) / dur);
       const e = 1 - Math.pow(1 - k, 3);
-      qi.identity().slerp(q, e);
-      const dir = startDir.clone().applyQuaternion(qi);
-      const dist = THREE.MathUtils.lerp(startDist, this.homeDist, e);
-      this.controls.target.lerpVectors(startTarget, target, e);
-      this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
-      this.camera.lookAt(this.controls.target);
-      this.camDist = dist;
-      if (k >= 1) { this._anim = null; this.controls.enabled = true; this.controls.update(); }
+      this.model.quaternion.slerpQuaternions(q0, new THREE.Quaternion(), e);
+      this.zoom = THREE.MathUtils.lerp(z0, 1, e);
+      if (k >= 1) this._anim = null;
     };
   }
 
-  // ── 매 프레임 ──
-  // ── 확대·축소 직접 처리 (마우스 휠 + 두 손가락 벌리기) ──
-  _setupZoom(el) {
-    this.zoom = 1;
-    const clampZoom = (z) => THREE.MathUtils.clamp(z, MIN_ZOOM, MAX_ZOOM_OUT);
-    el.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      if (this._anim) return;
-      this.zoom = clampZoom(this.zoom * Math.exp(e.deltaY * 0.0012));
-    }, { passive: false });
+  _zoomToDist(z) {
+    return Math.max(this.homeDist / z, this.minDist || 0);
+  }
+
+  _placeCamera() {
+    this.camera.position.copy(this.camDir).multiplyScalar(this.camDist);
+    this.camera.lookAt(0, 0, 0);
+  }
+
+  // ── 터치 / 마우스 입력 ──
+  _setupInput(el) {
     const pts = new Map();
-    let startGap = 0, startZoom = 1;
+    let pinchGap = 0, pinchZoom = 1, lastT = 0;
+    const clampZoom = (z) => THREE.MathUtils.clamp(z, 1 / MAX_ZOOM_OUT, MAX_ZOOM_IN);
     const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
     el.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') return;
+      el.setPointerCapture?.(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) { startGap = gap(); startZoom = this.zoom; }
+      this._anim = null;
+      this.velocity.set(0, 0);
+      lastT = performance.now();
+      if (pts.size === 2) { pinchGap = gap(); pinchZoom = this.zoom; }
     });
     el.addEventListener('pointermove', (e) => {
-      if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2 && startGap > 0 && !this._anim) this.zoom = clampZoom(startZoom * startGap / gap());
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pts.size === 1) {
+        this._rotateBy(dx, dy);
+        const now = performance.now(), dt = Math.max(1, now - lastT);
+        lastT = now;
+        // 손을 뗐을 때 이어서 돌도록 속도 기록 (px/ms)
+        this.velocity.lerp(new THREE.Vector2(dx / dt, dy / dt), 0.5);
+      } else if (pts.size === 2 && pinchGap > 0) {
+        this.zoom = clampZoom(pinchZoom * gap() / pinchGap);
+      }
     });
-    const up = (e) => { pts.delete(e.pointerId); startGap = 0; };
+    const up = (e) => {
+      pts.delete(e.pointerId);
+      // 두 손가락 → 한 손가락이 되면 회전이 튀지 않도록 관성 없음
+      if (pts.size > 0) { this.velocity.set(0, 0); pinchGap = 0; }
+      if (performance.now() - lastT > 80) this.velocity.set(0, 0); // 멈췄다 뗀 경우
+    };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this._anim = null;
+      this.zoom = clampZoom(this.zoom * Math.exp(-e.deltaY * 0.0012));
+    }, { passive: false });
   }
 
-  // 확대값 → 실제 카메라 거리 (단면 구간에서는 아주 조금만 다가감)
-  _zoomToDist(z) {
-    if (z >= SECTION_START) return z * this.homeDist;
-    const t = (SECTION_START - z) / (SECTION_START - MIN_ZOOM);
-    return (SECTION_START - t * 0.08) * this.homeDist;
+  // 화면에서 민 방향 그대로 회전 (가로로 밀면 세로축, 세로로 밀면 가로축 기준)
+  _rotateBy(dx, dy) {
+    if (!this.model) return;
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3(1, 0, 0);
+    q.setFromAxisAngle(up, dx * ROTATE_SPEED);
+    this.model.quaternion.premultiply(q);
+    q.setFromAxisAngle(right, dy * ROTATE_SPEED);
+    this.model.quaternion.premultiply(q);
   }
 
+  // ── 매 프레임 ──
   _tick(now) {
-    if (this._anim) this._anim(now);
-    else if (this.model) {
-      // 손가락 움직임을 부드럽게 따라가도록 거리 보간
+    const dt = Math.min(50, now - this._last);
+    this._last = now;
+    if (this.model) {
+      if (this._anim) this._anim(now);
+      else if (this.velocity.lengthSq() > 1e-6) {
+        // 관성: 손을 뗀 뒤 서서히 멈춤
+        this._rotateBy(this.velocity.x * dt, this.velocity.y * dt);
+        this.velocity.multiplyScalar(Math.pow(0.92, dt / 16.7));
+      }
+      // 확대·축소는 부드럽게 따라감
       const want = this._zoomToDist(this.zoom);
-      this.camDist += (want - this.camDist) * 0.2;
-      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-      this.camera.position.copy(this.controls.target).addScaledVector(dir, this.camDist);
-      this.controls.update();
+      this.camDist += (want - this.camDist) * (1 - Math.pow(0.8, dt / 16.7));
+      this._placeCamera();
+      // 외부 ↔ 내부 전환 애니메이션
+      const target = this.mode === 'inner' ? 1 : 0;
+      this.cut += (target - this.cut) * (1 - Math.pow(0.86, dt / 16.7));
+      if (Math.abs(target - this.cut) < 0.002) this.cut = target;
+      this._updateSection();
     }
-    if (this.model) this._updateSection();
     this.renderer.render(this.scene, this.camera);
   }
 
   _updateSection() {
-    const target = this.controls.target;
-    const toCam = this.camera.position.clone().sub(target);
-    const dist = toCam.length();
-    toCam.normalize();
+    this.model.updateMatrixWorld();
+    const toCam = this.camera.position.clone().normalize();
+    const dist = this.camera.position.length();
 
-    // 확대 정도 → 0(단면 없음) ~ 1(가장 깊이 잘림)
-    const t = THREE.MathUtils.clamp((SECTION_START - this.zoom) / (SECTION_START - MIN_ZOOM), 0, 1);
-
-    // 유물이 카메라 방향으로 얼마나 튀어나와 있는지 (앞면·뒷면 위치)
+    // 회전된 유물이 카메라 방향으로 얼마나 튀어나와 있는지 (앞면·뒷면 위치)
     let front = -Infinity, back = Infinity;
     const b = this.bbox, c = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {
       c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
-      const d = c.sub(target).dot(toCam);
+      c.applyMatrix4(this.model.matrixWorld);
+      const d = c.dot(toCam);
       front = Math.max(front, d); back = Math.min(back, d);
     }
-    const deep = THREE.MathUtils.lerp(front, back, MAX_DEPTH);
-    // 부드러운 곡선: 처음엔 살짝, 갈수록 깊게
-    const e = t * t * (3 - 2 * t);
-    let s = THREE.MathUtils.lerp(front + 0.002, deep, e);
-    s = Math.min(s, dist - 0.01);  // 카메라 뒤로는 자르지 않음
+    const e = this.cut * this.cut * (3 - 2 * this.cut);
+    let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, INNER_DEPTH), e);
+    s = Math.min(s, dist - 0.01);
 
     // 평면: 카메라 쪽(앞)을 잘라내고 뒤쪽만 남김
-    const normal = toCam.clone().negate();
-    const point = target.clone().addScaledVector(toCam, s);
-    this.plane.setFromNormalAndCoplanarPoint(normal, point);
+    this.plane.setFromNormalAndCoplanarPoint(toCam.clone().negate(), toCam.clone().multiplyScalar(s));
 
-    const active = t > 0.001;
+    const active = this.cut > 0.01;
     if (active) this._updateEdges();
     for (const l of this.edgeLines) l.visible = active;
-    if (active !== this._wasActive || Math.abs(t - this.sectionT) > 0.01) {
-      this._wasActive = active;
-      this.sectionT = t;
-      this.onSectionChange(active, t);
-    }
   }
 
   // 단면 테두리 계산: 모든 삼각형과 평면이 만나는 선분을 구함
   _updateEdges() {
-    const key = this.plane.normal.toArray().map(v => v.toFixed(4)).join() + this.plane.constant.toFixed(4);
+    // 평면을 유물 기준 좌표로 바꿔서 계산 (유물이 돌아가 있으므로)
+    const local = this.plane.clone().applyMatrix4(this.model.matrixWorld.clone().invert());
+    const key = local.normal.toArray().map(v => v.toFixed(4)).join() + local.constant.toFixed(4);
     if (key === this._edgeKey) return;
     this._edgeKey = key;
 
     const pos = this.positions.array, idx = this.index ? this.index.array : null;
-    const n = this.plane.normal, k = this.plane.constant;
+    const n = local.normal, k = local.constant;
     const nx = n.x, ny = n.y, nz = n.z;
     const triCount = idx ? idx.length / 3 : pos.length / 9;
     const out = this._edgeBuf || (this._edgeBuf = new Float32Array(600000));

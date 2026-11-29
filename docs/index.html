@@ -89,16 +89,16 @@
 
   <!-- ④ 3D 보기 -->
   <section class="screen" id="scrView" hidden>
-    <div class="section-badge" id="sectionBadge">
-      <i class="dot"></i><span>단면 보기 중</span>
-      <span class="depth"><i id="depthBar"></i></span>
-    </div>
-    <div class="toast show" id="viewToast">한 손가락으로 돌리고,<br>두 손가락으로 크게 벌려 <em>유물 속</em>을 들여다보세요.</div>
+    <div class="toast show" id="viewToast">한 손가락으로 돌리고, 두 손가락으로 확대해 보세요.<br>아래 <em>내부</em>를 누르면 유물 속을 볼 수 있어요.</div>
     <div class="loading" id="loading">3D 유물을 불러오는 중…</div>
-    <button class="btn-ring" id="btnReset" aria-label="처음 모습으로">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8.5 11.5A9 9 0 1 1 7 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 5.5v6.5h6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>처음으로</span>
+    <button class="btn-reset" id="btnReset" aria-label="처음 방향으로">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12.5 7 6 13l6.5 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 13h13.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
+    <div class="seg" id="modeToggle" role="tablist" aria-label="보기 방식">
+      <i class="knob"></i>
+      <button role="tab" data-mode="outer" aria-selected="true">외부</button>
+      <button role="tab" data-mode="inner" aria-selected="false">내부</button>
+    </div>
   </section>
 
   <div class="error" id="errorBox" hidden></div>
