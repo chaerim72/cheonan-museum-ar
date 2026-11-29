@@ -5,6 +5,7 @@ import { ARTIFACTS } from './config.js';
 import { Recognizer } from './recognizer.js';
 
 const $ = (id) => document.getElementById(id);
+const VIEW_HINT = document.getElementById('viewToast').innerHTML;
 const video = $('camera');
 const screens = { intro: $('scrIntro'), scan: $('scrScan'), view: $('scrView') };
 
@@ -119,6 +120,7 @@ $('btnView').addEventListener('click', async () => {
   $('popFound').hidden = true;
   show('view');
   $('loading').hidden = false;
+  $('viewToast').innerHTML = VIEW_HINT;
   $('viewToast').classList.add('show');
   try {
     const v = await getViewer();
@@ -157,7 +159,14 @@ function setMode(mode) {
   for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   document.body.classList.toggle('inner', mode === 'inner');
   viewer?.setMode(mode);
-  if (mode === 'inner') { $('viewToast').classList.remove('show'); navigator.vibrate?.(15); }
+  const toast = $('viewToast');
+  if (mode === 'inner') {
+    toast.innerHTML = '두 손가락으로 벌리면 <em>더 깊이</em>, 오므리면 얕게 잘라요.';
+    toast.classList.add('show');
+    clearTimeout(setMode.timer);
+    setMode.timer = setTimeout(() => toast.classList.remove('show'), 3000);
+    navigator.vibrate?.(15);
+  } else toast.classList.remove('show');
 }
 for (const b of $('modeToggle').querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 

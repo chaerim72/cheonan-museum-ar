@@ -20,7 +20,10 @@ const MAX_ZOOM_IN = 2.6;    // 이만큼 커질 수 있음
 // 손가락 1px당 회전 각도 (라디안)
 const ROTATE_SPEED = 0.0085;
 // 내부 보기에서 자르는 위치 (0 = 앞면, 0.5 = 한가운데, 1 = 뒷면)
-const INNER_DEPTH = 0.5;
+//  내부로 바꾸면 START 위치에서 시작하고, 두 손가락으로 MIN~MAX 사이를 조절
+const INNER_DEPTH_START = 0.5;
+const INNER_DEPTH_MIN = 0.1;
+const INNER_DEPTH_MAX = 0.85;
 
 export class ArtifactViewer {
   constructor(container) {
@@ -28,6 +31,7 @@ export class ArtifactViewer {
     this.mode = 'outer';
     this.cut = 0;                // 0 = 안 자름, 1 = 내부 보기 위치까지 자름 (애니메이션)
     this.zoom = 1;
+    this.depth = INNER_DEPTH_START;
     this.velocity = new THREE.Vector2();   // 관성 회전 속도
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -147,12 +151,14 @@ export class ArtifactViewer {
 
   // ── 외부 / 내부 보기 ──
   setMode(mode) {
+    if (mode === 'inner' && this.mode !== 'inner') this.depth = INNER_DEPTH_START;
     this.mode = mode;
   }
 
   // ── 초기화 (처음 각도·크기로) ──
   reset(instant = false) {
     this.velocity.set(0, 0);
+    this.depth = INNER_DEPTH_START;
     if (instant || !this.model) {
       this.zoom = 1;
       this.camDist = this._zoomToDist(1);
@@ -184,8 +190,14 @@ export class ArtifactViewer {
   // ── 터치 / 마우스 입력 ──
   _setupInput(el) {
     const pts = new Map();
-    let pinchGap = 0, pinchZoom = 1, lastT = 0;
+    let pinchGap = 0, pinchZoom = 1, pinchDepth = 0.5, lastT = 0;
     const clampZoom = (z) => THREE.MathUtils.clamp(z, 1 / MAX_ZOOM_OUT, MAX_ZOOM_IN);
+    const clampDepth = (d) => THREE.MathUtils.clamp(d, INNER_DEPTH_MIN, INNER_DEPTH_MAX);
+    // 외부: 벌리면 확대 / 내부: 벌리면 더 깊이 자름
+    const pinch = (ratio) => {
+      if (this.mode === 'inner') this.depth = clampDepth(pinchDepth + Math.log(ratio) * 0.55);
+      else this.zoom = clampZoom(pinchZoom * ratio);
+    };
     const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 
     el.addEventListener('pointerdown', (e) => {
@@ -194,7 +206,7 @@ export class ArtifactViewer {
       this._anim = null;
       this.velocity.set(0, 0);
       lastT = performance.now();
-      if (pts.size === 2) { pinchGap = gap(); pinchZoom = this.zoom; }
+      if (pts.size === 2) { pinchGap = gap(); pinchZoom = this.zoom; pinchDepth = this.depth; }
     });
     el.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId);
@@ -208,7 +220,7 @@ export class ArtifactViewer {
         // 손을 뗐을 때 이어서 돌도록 속도 기록 (px/ms)
         this.velocity.lerp(new THREE.Vector2(dx / dt, dy / dt), 0.5);
       } else if (pts.size === 2 && pinchGap > 0) {
-        this.zoom = clampZoom(pinchZoom * gap() / pinchGap);
+        pinch(gap() / pinchGap);
       }
     });
     const up = (e) => {
@@ -222,7 +234,8 @@ export class ArtifactViewer {
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
       this._anim = null;
-      this.zoom = clampZoom(this.zoom * Math.exp(-e.deltaY * 0.0012));
+      pinchZoom = this.zoom; pinchDepth = this.depth;
+      pinch(Math.exp(-e.deltaY * 0.0012));
     }, { passive: false });
   }
 
@@ -277,7 +290,10 @@ export class ArtifactViewer {
       front = Math.max(front, d); back = Math.min(back, d);
     }
     const e = this.cut * this.cut * (3 - 2 * this.cut);
-    let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, INNER_DEPTH), e);
+    // 깊이도 부드럽게 따라가도록
+    this.shownDepth = this.shownDepth ?? this.depth;
+    this.shownDepth += (this.depth - this.shownDepth) * 0.25;
+    let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, this.shownDepth), e);
     s = Math.min(s, dist - 0.01);
 
     // 평면: 카메라 쪽(앞)을 잘라내고 뒤쪽만 남김
