@@ -243,4 +243,9 @@ function goHome() {
 }
 $('btnHome').addEventListener('click', goHome);
 
-show('intro');
+// ?collect: 인식 모델 학습용 사진 수집 모드
+if (new URLSearchParams(location.search).has('collect')) {
+  import('./collect.js').then(m => m.startCollect());
+} else {
+  show('intro');
+}
