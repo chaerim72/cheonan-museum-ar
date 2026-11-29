@@ -126,6 +126,10 @@ $('btnView').addEventListener('click', async () => {
     const v = await getViewer();
     await v.load(current);
     v.reset(true);
+    v.setTarget(current.target);
+    $('target').hidden = !current.target;
+    if (current.target) $('targetImg').src = current.target.icon;
+    matchShown = false;
     setMode('outer');
   } catch (e) {
     console.error(e);
@@ -142,7 +146,16 @@ function loadViewerModule() {
 async function getViewer() {
   if (viewer) return viewer;
   const { ArtifactViewer } = await loadViewerModule();
-  viewer = new ArtifactViewer($('stage'));
+  viewer = new ArtifactViewer($('stage'), {
+    onMatchChange(matched) {
+      document.body.classList.toggle('matched', matched);
+      if (matched && !matchShown) {
+        matchShown = true;
+        navigator.vibrate?.([40, 60, 40]);
+        setTimeout(openMatchPopup, 1300);
+      }
+    },
+  });
   // 첫 조작이 시작되면 안내 문구 숨김
   $('stage').addEventListener('pointerdown', () => {
     setTimeout(() => $('viewToast').classList.remove('show'), 2500);
@@ -151,6 +164,17 @@ async function getViewer() {
 }
 
 $('btnReset').addEventListener('click', () => viewer?.reset());
+
+// ── ⑤ 단면 찾기 성공 ──
+let matchShown = false;
+function openMatchPopup() {
+  if (!document.body.classList.contains('matched') && !matchShown) return;
+  $('matchTitle').innerHTML = current.target.title;
+  $('matchText').innerHTML = current.target.text;
+  $('popMatch').hidden = false;
+}
+$('btnMatchAgain').addEventListener('click', () => { $('popMatch').hidden = true; });
+$('btnMatchOk').addEventListener('click', () => { $('popMatch').hidden = true; goHome(); });
 
 // 외부 / 내부 토글
 function setMode(mode) {
@@ -161,7 +185,7 @@ function setMode(mode) {
   viewer?.setMode(mode);
   const toast = $('viewToast');
   if (mode === 'inner') {
-    toast.innerHTML = '두 손가락으로 벌리면 <em>더 깊이</em>, 오므리면 얕게 잘라요.';
+    toast.innerHTML = '확대하면 <em>더 깊이</em>, 축소하면 얕게 잘려요.<br>왼쪽 위 모양과 같은 단면을 찾아보세요!';
     toast.classList.add('show');
     clearTimeout(setMode.timer);
     setMode.timer = setTimeout(() => toast.classList.remove('show'), 3000);
@@ -171,10 +195,12 @@ function setMode(mode) {
 for (const b of $('modeToggle').querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 
 // ── 홈 버튼: 처음으로 ──
-$('btnHome').addEventListener('click', () => {
+function goHome() {
   $('popFound').hidden = true;
   $('errorBox').hidden = true;
+  $('popMatch').hidden = true;
   show('intro');
-});
+}
+$('btnHome').addEventListener('click', goHome);
 
 show('intro');

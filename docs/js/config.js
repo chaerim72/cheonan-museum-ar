@@ -22,6 +22,16 @@ export const ARTIFACTS = [
     // 인트로 화면 문구
     introCaption: '고려실 어딘가에 있어요!',
     introHint: '돌을 깎아 만든 유물을 찾아보세요!',
+    // 단면 찾기 게임: 이 방향·깊이로 자른 단면을 찾으면 성공
+    target: {
+      icon: 'img/target-galgibi.svg',   // 왼쪽 위에 보여줄 목표 단면 실루엣
+      rotation: [0, 180, 0],            // 목표 방향 (뒤쪽에서 본 모습)
+      depth: 0.45,                       // 목표 깊이 (0 = 앞면, 1 = 뒷면)
+      angleTolerance: 20,                // 방향 허용 오차 (도)
+      depthTolerance: 0.1,               // 깊이 허용 오차
+      title: '갈기비의 <em>숨은 단면</em>을<br>찾았어요!',
+      text: '뒤에서 바라본 갈기비의 속 모습이에요.',
+    },
     // 인식 성공 팝업 문구
     foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
   },

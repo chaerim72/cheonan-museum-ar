@@ -19,19 +19,25 @@ const MAX_ZOOM_OUT = 1.6;   // 이만큼 작아질 수 있음
 const MAX_ZOOM_IN = 2.6;    // 이만큼 커질 수 있음
 // 손가락 1px당 회전 각도 (라디안)
 const ROTATE_SPEED = 0.0085;
-// 내부 보기에서 자르는 위치 (0 = 앞면, 0.5 = 한가운데, 1 = 뒷면)
-//  내부로 바꾸면 START 위치에서 시작하고, 두 손가락으로 MIN~MAX 사이를 조절
-const INNER_DEPTH_START = 0.5;
-const INNER_DEPTH_MIN = 0.1;
+// 내부 보기에서 자르는 깊이 (0 = 앞면, 0.5 = 한가운데, 1 = 뒷면)
+//  가장 작게 축소했을 때 MIN, 가장 크게 확대했을 때 MAX
+const INNER_DEPTH_MIN = 0.08;
 const INNER_DEPTH_MAX = 0.85;
+// 목표 단면을 맞췄을 때 색
+const MATCH_FILL = 0x8a4415;
+const MATCH_LINES = [0xb85a18, 0xffa060, 0xffe0c8];
+const NORMAL_LINES = [0x7a3000, 0xf06600, 0xffc7a0];
 
 export class ArtifactViewer {
-  constructor(container) {
+  constructor(container, { onMatchChange } = {}) {
     this.container = container;
+    this.onMatchChange = onMatchChange || (() => {});
+    this.target = null;
+    this.matched = false;
+    this.matchGlow = 0;
     this.mode = 'outer';
     this.cut = 0;                // 0 = 안 자름, 1 = 내부 보기 위치까지 자름 (애니메이션)
     this.zoom = 1;
-    this.depth = INNER_DEPTH_START;
     this.velocity = new THREE.Vector2();   // 관성 회전 속도
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -117,6 +123,8 @@ export class ArtifactViewer {
     const inner = new THREE.MeshBasicMaterial({
       color: artifact.sectionColor, side: THREE.BackSide, clippingPlanes: clip,
     });
+    this.innerMat = inner;
+    this._sectionColor = new THREE.Color(artifact.sectionColor);
     const group = new THREE.Group();
     group.add(new THREE.Mesh(geometry, outer));
     group.add(new THREE.Mesh(geometry, inner));
@@ -151,14 +159,27 @@ export class ArtifactViewer {
 
   // ── 외부 / 내부 보기 ──
   setMode(mode) {
-    if (mode === 'inner' && this.mode !== 'inner') this.depth = INNER_DEPTH_START;
     this.mode = mode;
+  }
+
+  // ── 목표 단면 (방향: 도 단위 회전, 깊이: 0~1) ──
+  setTarget(target) {
+    this.target = target || null;
+    if (!target) return;
+    const [rx, ry, rz] = target.rotation.map(THREE.MathUtils.degToRad);
+    this._targetQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+  }
+
+  // 확대 정도 → 단면 깊이 (축소하면 얕게, 확대하면 깊게)
+  _zoomToDepth(z) {
+    const zmin = 1 / MAX_ZOOM_OUT, zmax = MAX_ZOOM_IN;
+    const t = THREE.MathUtils.clamp(Math.log(z / zmin) / Math.log(zmax / zmin), 0, 1);
+    return INNER_DEPTH_MIN + (INNER_DEPTH_MAX - INNER_DEPTH_MIN) * t;
   }
 
   // ── 초기화 (처음 각도·크기로) ──
   reset(instant = false) {
     this.velocity.set(0, 0);
-    this.depth = INNER_DEPTH_START;
     if (instant || !this.model) {
       this.zoom = 1;
       this.camDist = this._zoomToDist(1);
@@ -190,14 +211,10 @@ export class ArtifactViewer {
   // ── 터치 / 마우스 입력 ──
   _setupInput(el) {
     const pts = new Map();
-    let pinchGap = 0, pinchZoom = 1, pinchDepth = 0.5, lastT = 0;
+    let pinchGap = 0, pinchZoom = 1, lastT = 0;
     const clampZoom = (z) => THREE.MathUtils.clamp(z, 1 / MAX_ZOOM_OUT, MAX_ZOOM_IN);
-    const clampDepth = (d) => THREE.MathUtils.clamp(d, INNER_DEPTH_MIN, INNER_DEPTH_MAX);
-    // 외부: 벌리면 확대 / 내부: 벌리면 더 깊이 자름
-    const pinch = (ratio) => {
-      if (this.mode === 'inner') this.depth = clampDepth(pinchDepth + Math.log(ratio) * 0.55);
-      else this.zoom = clampZoom(pinchZoom * ratio);
-    };
+    // 외부·내부 모두 확대·축소. 내부에서는 확대할수록 단면이 깊어짐
+    const pinch = (ratio) => { this.zoom = clampZoom(pinchZoom * ratio); };
     const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 
     el.addEventListener('pointerdown', (e) => {
@@ -206,7 +223,7 @@ export class ArtifactViewer {
       this._anim = null;
       this.velocity.set(0, 0);
       lastT = performance.now();
-      if (pts.size === 2) { pinchGap = gap(); pinchZoom = this.zoom; pinchDepth = this.depth; }
+      if (pts.size === 2) { pinchGap = gap(); pinchZoom = this.zoom; }
     });
     el.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId);
@@ -234,7 +251,7 @@ export class ArtifactViewer {
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
       this._anim = null;
-      pinchZoom = this.zoom; pinchDepth = this.depth;
+      pinchZoom = this.zoom;
       pinch(Math.exp(-e.deltaY * 0.0012));
     }, { passive: false });
   }
@@ -290,10 +307,9 @@ export class ArtifactViewer {
       front = Math.max(front, d); back = Math.min(back, d);
     }
     const e = this.cut * this.cut * (3 - 2 * this.cut);
-    // 깊이도 부드럽게 따라가도록
-    this.shownDepth = this.shownDepth ?? this.depth;
-    this.shownDepth += (this.depth - this.shownDepth) * 0.25;
-    let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, this.shownDepth), e);
+    // 카메라가 부드럽게 다가가는 것과 맞추기 위해 실제 거리에서 확대값을 역산
+    this.depth = this._zoomToDepth(this.homeDist / this.camDist);
+    let s = THREE.MathUtils.lerp(front + 0.01, THREE.MathUtils.lerp(front, back, this.depth), e);
     s = Math.min(s, dist - 0.01);
 
     // 평면: 카메라 쪽(앞)을 잘라내고 뒤쪽만 남김
@@ -302,6 +318,28 @@ export class ArtifactViewer {
     const active = this.cut > 0.01;
     if (active) this._updateEdges();
     for (const l of this.edgeLines) l.visible = active;
+    this._checkTarget(toCam);
+  }
+
+  // 목표 단면과 방향·깊이가 비슷하면 "찾았다" 상태
+  _checkTarget(toCam) {
+    let near = false;
+    if (this.target && this.mode === 'inner' && this.cut > 0.95 && !this._anim) {
+      // 지금 보는 방향 / 목표 방향을 유물 기준으로 비교
+      const cur = toCam.clone().applyQuaternion(this.model.quaternion.clone().invert());
+      const want = this.camDir.clone().applyQuaternion(this._targetQ.clone().invert());
+      const angle = THREE.MathUtils.radToDeg(cur.angleTo(want));
+      near = angle < this.target.angleTolerance && Math.abs(this.depth - this.target.depth) < this.target.depthTolerance;
+    }
+    const now = performance.now();
+    if (near) this._nearSince = this._nearSince || now; else this._nearSince = 0;
+    const matched = near && now - this._nearSince > 400;   // 0.4초 유지하면 인정
+    if (matched !== this.matched) { this.matched = matched; this.onMatchChange(matched); }
+    // 색 전환
+    this.matchGlow += ((matched ? 1 : 0) - this.matchGlow) * 0.15;
+    const g = this.matchGlow;
+    this.innerMat.color.copy(this._sectionColor).lerp(new THREE.Color(MATCH_FILL), g);
+    this.edgeLines.forEach((l, i) => l.material.color.setHex(NORMAL_LINES[i]).lerp(new THREE.Color(MATCH_LINES[i]), g));
   }
 
   // 단면 테두리 계산: 모든 삼각형과 평면이 만나는 선분을 구함
