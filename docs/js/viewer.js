@@ -27,6 +27,10 @@ const INNER_DEPTH_MAX = 0.85;
 const MATCH_FILL = 0x8a4415;
 const MATCH_LINES = [0xb85a18, 0xffa060, 0xffe0c8];
 const NORMAL_LINES = [0x7a3000, 0xf06600, 0xffc7a0];
+// 자르는 방향 (화면 정면, 수평)
+const SLICE_DIR = new THREE.Vector3(0, 0, 1);
+// 단면 모양 비교용 격자 크기
+const SHAPE_GRID = 40;
 
 export class ArtifactViewer {
   constructor(container, { onMatchChange } = {}) {
@@ -166,13 +170,8 @@ export class ArtifactViewer {
   // ── 목표 단면 (방향: 도 단위 회전, 깊이: 0~1) ──
   setTarget(target) {
     this.target = target || null;
-    if (!target) return;
-    const [rx, ry, rz] = target.rotation.map(THREE.MathUtils.degToRad);
-    this._targetQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
-    // 반대편 방향 = 목표 방향에서 세로축으로 180° 더 돌린 것
-    this._oppositeQ = target.acceptOpposite
-      ? this._targetQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI))
-      : null;
+    this._targetMask = null;
+    if (target) this._buildTargetMask();
   }
 
   // 확대 정도 → 단면 깊이 (축소하면 얕게, 확대하면 깊게)
@@ -300,7 +299,8 @@ export class ArtifactViewer {
 
   _updateSection() {
     this.model.updateMatrixWorld();
-    const toCam = this.camera.position.clone().normalize();
+    // 자르는 면은 수평 방향 기준 (카메라가 살짝 위에서 내려다봐도 앞/뒤 단면이 정확히 대칭이 되도록)
+    const toCam = SLICE_DIR.clone();
     const dist = this.camera.position.length();
 
     // 회전된 유물이 카메라 방향으로 얼마나 튀어나와 있는지 (앞면·뒷면 위치)
@@ -332,17 +332,14 @@ export class ArtifactViewer {
   _checkTarget(toCam) {
     let near = false;
     if (this.target && this.mode === 'inner' && this.cut > 0.95 && !this._anim) {
-      // 유물의 회전 상태 전체(보는 방향 + 화면 속 기울기)를 목표와 비교
-      const q = this.model.quaternion;
-      const tol = this.target.angleTolerance, dTol = this.target.depthTolerance;
-      const angle = THREE.MathUtils.radToDeg(q.angleTo(this._targetQ));
-      near = angle < tol && Math.abs(this.depth - this.target.depth) < dTol;
-      // 반대편(앞/뒤를 바꾼 방향)에서 본 단면도 인정 – 깊이는 반대로 계산
-      if (!near && this._oppositeQ) {
-        const angle2 = THREE.MathUtils.radToDeg(q.angleTo(this._oppositeQ));
-        near = angle2 < tol && Math.abs(this.depth - (1 - this.target.depth)) < dTol;
+      // 단면 모양이 목표와 얼마나 비슷한지 (1초에 약 6번 계산)
+      const t = performance.now();
+      if (!this._simAt || t - this._simAt > 160) {
+        this._simAt = t;
+        this.similarity = this._shapeSimilarity();
       }
-    }
+      near = this.similarity >= this.target.similarity;
+    } else this.similarity = 0;
     const now = performance.now();
     if (near) this._nearSince = this._nearSince || now; else this._nearSince = 0;
     const matched = near && now - this._nearSince > 400;   // 0.4초 유지하면 인정
@@ -362,11 +359,23 @@ export class ArtifactViewer {
     if (key === this._edgeKey) return;
     this._edgeKey = key;
 
+    const o = this._slice(local, this._edgeBuf || (this._edgeBuf = new Float32Array(600000)));
+    const out = this._edgeBuf;
+    this._lastLocalPlane = local;
+    this._lastSegCount = o;
+    // 선 개수가 바뀌면 GPU 쪽 개수 캐시 때문에 일부가 안 그려지므로 매번 새 지오메트리로 교체
+    const geo = new LineSegmentsGeometry();
+    geo.setPositions(o ? out.slice(0, o) : new Float32Array(6));
+    for (const l of this.edgeLines) l.geometry = geo;
+    this.edgeGeo.dispose();
+    this.edgeGeo = geo;
+  }
+
+  // 평면(유물 기준 좌표)으로 메시를 자른 단면 선분들을 out에 채우고 숫자 개수를 돌려줌
+  _slice(local, out) {
     const pos = this.positions.array, idx = this.index ? this.index.array : null;
-    const n = local.normal, k = local.constant;
-    const nx = n.x, ny = n.y, nz = n.z;
+    const nx = local.normal.x, ny = local.normal.y, nz = local.normal.z, k = local.constant;
     const triCount = idx ? idx.length / 3 : pos.length / 9;
-    const out = this._edgeBuf || (this._edgeBuf = new Float32Array(600000));
     let o = 0;
     const P = [0, 0, 0], D = [0, 0, 0];
     for (let t = 0; t < triCount; t++) {
@@ -377,11 +386,10 @@ export class ArtifactViewer {
         D[j] = nx * pos[vi * 3] + ny * pos[vi * 3 + 1] + nz * pos[vi * 3 + 2] + k;
       }
       for (let j = 0; j < 3; j++) {
-        const a = j, bb = (j + 1) % 3;
-        const da = D[a], db = D[bb];
+        const da = D[j], db = D[(j + 1) % 3];
         if ((da > 0) === (db > 0)) continue;
         const f = da / (da - db);
-        const pa = P[a], pb = P[bb];
+        const pa = P[j], pb = P[(j + 1) % 3];
         if (o + 3 > out.length) break;
         out[o++] = pos[pa] + (pos[pb] - pos[pa]) * f;
         out[o++] = pos[pa + 1] + (pos[pb + 1] - pos[pa + 1]) * f;
@@ -390,14 +398,101 @@ export class ArtifactViewer {
       }
       if (hits === 1) o -= 3; // 꼭짓점에 정확히 걸친 경우 버림
     }
-    // 선분 개수가 짝수가 되도록
-    o -= o % 6;
-    // 선 개수가 바뀌면 GPU 쪽 개수 캐시 때문에 일부가 안 그려지므로 매번 새 지오메트리로 교체
-    const geo = new LineSegmentsGeometry();
-    geo.setPositions(o ? out.slice(0, o) : new Float32Array(6));
-    for (const l of this.edgeLines) l.geometry = geo;
-    this.edgeGeo.dispose();
-    this.edgeGeo = geo;
+    return o - (o % 6); // 선분(점 2개 = 숫자 6개) 단위로
+  }
+
+  // ── 단면 모양 비교 ──
+  // 단면 선분 → 평면 위 2D 점들 (무게중심 기준, 크기 정규화) – 크기·위치와 무관하게 모양만 비교하기 위함
+  _toShape(seg, count, plane) {
+    const n = plane.normal;
+    const u = new THREE.Vector3(1, 0, 0);
+    if (Math.abs(n.dot(u)) > 0.9) u.set(0, 1, 0);
+    u.sub(n.clone().multiplyScalar(n.dot(u))).normalize();
+    const v = new THREE.Vector3().crossVectors(n, u);
+    const m = count / 3, pts = new Float32Array(m * 2);
+    let cx = 0, cy = 0, wsum = 0;
+    for (let i = 0; i < m; i++) {
+      const x = seg[i * 3] * u.x + seg[i * 3 + 1] * u.y + seg[i * 3 + 2] * u.z;
+      const y = seg[i * 3] * v.x + seg[i * 3 + 1] * v.y + seg[i * 3 + 2] * v.z;
+      pts[i * 2] = x; pts[i * 2 + 1] = y;
+    }
+    // 무게중심 (선분 길이 가중)
+    for (let i = 0; i < m; i += 2) {
+      const l = Math.hypot(pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]);
+      cx += (pts[i * 2] + pts[i * 2 + 2]) / 2 * l; cy += (pts[i * 2 + 1] + pts[i * 2 + 3]) / 2 * l; wsum += l;
+    }
+    if (!wsum) return null;
+    cx /= wsum; cy /= wsum;
+    let r2 = 0;
+    for (let i = 0; i < m; i++) { pts[i * 2] -= cx; pts[i * 2 + 1] -= cy; r2 += pts[i * 2] ** 2 + pts[i * 2 + 1] ** 2; }
+    const scale = 0.42 / Math.sqrt(r2 / m);   // 평균 반지름이 격자의 0.42가 되도록
+    for (let i = 0; i < pts.length; i++) pts[i] *= scale;
+    return pts;
+  }
+
+  // 2D 단면(선분들)을 N×N 격자에 채워 그림 (짝수-홀수 규칙). angle 만큼 돌리고, mirror면 좌우 반전
+  _rasterize(pts, angle, mirror, N = SHAPE_GRID) {
+    const mask = new Uint8Array(N * N);
+    const c = Math.cos(angle), sn = Math.sin(angle), mx = mirror ? -1 : 1;
+    const m = pts.length / 2, X = new Float32Array(m), Y = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const x = pts[i * 2] * mx, y = pts[i * 2 + 1];
+      X[i] = ((x * c - y * sn) + 1) * N / 2; Y[i] = ((x * sn + y * c) + 1) * N / 2;
+    }
+    const xs = [];
+    for (let row = 0; row < N; row++) {
+      const yy = row + 0.5;
+      xs.length = 0;
+      for (let i = 0; i < m; i += 2) {
+        const y0 = Y[i], y1 = Y[i + 1];
+        if ((y0 > yy) === (y1 > yy)) continue;
+        xs.push(X[i] + (yy - y0) / (y1 - y0) * (X[i + 1] - X[i]));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const from = Math.max(0, Math.ceil(xs[k] - 0.5)), to = Math.min(N - 1, Math.floor(xs[k + 1] - 0.5));
+        for (let col = from; col <= to; col++) mask[row * N + col] = 1;
+      }
+    }
+    return mask;
+  }
+
+  // 지금 단면과 목표 단면의 유사도 (0~1). 화면 속 회전·좌우 반전과 무관하게 가장 잘 맞는 경우로 계산
+  _shapeSimilarity() {
+    if (!this._targetMask || !this._lastSegCount) return 0;
+    const pts = this._toShape(this._edgeBuf, this._lastSegCount, this._lastLocalPlane);
+    if (!pts) return 0;
+    const T = this._targetMask;
+    let best = 0;
+    for (const mirror of [false, true]) {
+      for (let deg = 0; deg < 360; deg += 5) {
+        const M = this._rasterize(pts, deg * Math.PI / 180, mirror);
+        let inter = 0, uni = 0;
+        for (let i = 0; i < M.length; i++) { const a = M[i], b = T[i]; inter += a & b; uni += a | b; }
+        if (uni) best = Math.max(best, inter / uni);
+      }
+    }
+    return best;
+  }
+
+  // 목표 단면 모양 미리 계산 (목표 방향으로 돌리고 목표 깊이로 잘랐을 때)
+  _buildTargetMask() {
+    if (!this.target || !this.positions) return;
+    const [rx, ry, rz] = this.target.rotation.map(THREE.MathUtils.degToRad);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+    const dir = SLICE_DIR.clone().applyQuaternion(q.clone().invert());   // 유물 기준 '카메라 쪽' 방향
+    let front = -Infinity, back = Infinity;
+    const b = this.bbox, c = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+      const d = c.dot(dir); front = Math.max(front, d); back = Math.min(back, d);
+    }
+    const sDist = THREE.MathUtils.lerp(front, back, this.target.depth);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(dir.clone().negate(), dir.clone().multiplyScalar(sDist));
+    const buf = new Float32Array(600000);
+    const count = this._slice(plane, buf);
+    const pts = this._toShape(buf, count, plane);
+    this._targetMask = pts ? this._rasterize(pts, 0, false) : null;
   }
 
   _resizeLines() {

@@ -56,8 +56,9 @@ $('btnStart').addEventListener('click', async () => {
     await startCamera();
   } catch (e) {
     // PC 미리보기에서는 카메라가 없어도 그대로 진행
-    if (FRAMED) {
-      console.warn('[camera] PC 미리보기: 카메라 없이 진행', e);
+    // PC 미리보기이거나 카메라 장치 자체가 없으면(NotFoundError) 카메라 없이 진행
+    if (FRAMED || e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
+      console.warn('[camera] 카메라 없이 진행', e);
     } else {
       const denied = e.name === 'NotAllowedError';
       showError(denied
@@ -136,7 +137,7 @@ $('btnView').addEventListener('click', async () => {
     $('target').hidden = !current.target;
     if (current.target) $('targetImg').src = current.target.icon;
     matchShown = false;
-    setMode('outer');
+    setMode('outer', { silent: true });
   } catch (e) {
     console.error(e);
     showError('3D 모델을 불러오지 못했어요.<br>' + (e.message || ''));
@@ -170,6 +171,17 @@ async function getViewer() {
 }
 
 $('btnReset').addEventListener('click', () => viewer?.reset());
+
+// ?debug: 단면 유사도 표시 (정답 기준 조절용)
+if (new URLSearchParams(location.search).has('debug')) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:600 12px/1.4 monospace;color:#fff;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;pointer-events:none';
+  document.body.appendChild(d);
+  setInterval(() => {
+    if (!viewer?.target) { d.textContent = ''; return; }
+    d.textContent = `유사도 ${Math.round((viewer.similarity || 0) * 100)}% / 기준 ${Math.round(viewer.target.similarity * 100)}%`;
+  }, 200);
+}
 
 // ── ⑤ 단면 찾기 성공 ──
 let matchShown = false;
@@ -205,7 +217,7 @@ $('target').addEventListener('click', () => {
 $('btnMatchOk').addEventListener('click', () => { $('popMatch').hidden = true; goHome(); });
 
 // 외부 / 내부 토글
-function setMode(mode) {
+function setMode(mode, { silent = false } = {}) {
   const seg = $('modeToggle');
   seg.classList.toggle('inner', mode === 'inner');
   for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
@@ -218,7 +230,7 @@ function setMode(mode) {
     clearTimeout(setMode.timer);
     setMode.timer = setTimeout(() => toast.classList.remove('show'), 3000);
     navigator.vibrate?.(15);
-  } else toast.classList.remove('show');
+  } else if (!silent) toast.classList.remove('show');
 }
 for (const b of $('modeToggle').querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
 
