@@ -51,6 +51,11 @@
     </div>
   </div>
   <script>
+    // 터치 기기에서 이 페이지가 열리면 휴대폰 화면으로 되돌림
+    if ((navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || matchMedia('(any-pointer: coarse)').matches) {
+      const back = new URLSearchParams(location.search); back.set('noframe', '1');
+      location.replace('index.html?' + back.toString());
+    }
     const qs = new URLSearchParams(location.search);
     qs.set('framed', '1');
     const app = document.getElementById('app');

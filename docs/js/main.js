@@ -1,12 +1,25 @@
 // ─────────────────────────────────────────────
 //  화면 흐름: 인트로 → 스캔 → 찾았다! 팝업 → 3D 보기
 // ─────────────────────────────────────────────
-import { ARTIFACTS } from './config.js';
+import { ARTIFACTS, RECOGNITION } from './config.js';
 import { Recognizer } from './recognizer.js';
+import { BandiScan } from './bandi-scan.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEW_HINT = document.getElementById('viewToast').innerHTML;
 const FRAMED = new URLSearchParams(location.search).has('framed');
+const DEBUG = new URLSearchParams(location.search).has('debug');
+// 화면 맨 아래 작은 디버그 글씨 (?debug 일 때만)
+function showDebug(text) {
+  let d = document.getElementById('debugScan');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'debugScan';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:99;font:600 12px/1.4 monospace;color:#fff;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:6px;pointer-events:none;text-align:center';
+    document.body.appendChild(d);
+  }
+  d.textContent = text;
+}
 const video = $('camera');
 const screens = { intro: $('scrIntro'), scan: $('scrScan'), view: $('scrView') };
 
@@ -22,8 +35,14 @@ $('introCaption').textContent = first.introCaption;
 $('introRoom').textContent = first.room;
 $('introHint').textContent = first.introHint;
 
+const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.getElementById('frame'), {
+  // 오래 기다리면 반디가 스캔 버튼 위에서 통통 – 첫 '통!'에 안내 문구
+  onNudge: () => { if (!$('btnScan').disabled) showGuide('nudge'); },
+});
+
 function show(name) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
+  if (name === 'scan') bandi.start(); else bandi.stop();
   document.body.className = 'mode-' + name;
   const step = { intro: -1, scan: 1, view: 2 }[name];
   [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
@@ -80,7 +99,7 @@ function resetScanUI() {
   $('frame').classList.remove('scanning', 'found');
   $('btnScan').disabled = false;
   $('scanToast').classList.remove('show');
-  $('scanGuide').hidden = false;
+  showGuide('first');
 }
 
 // ── ② 스캔 ──
@@ -88,7 +107,9 @@ $('btnScan').addEventListener('click', async () => {
   const btn = $('btnScan'), frame = $('frame'), toast = $('scanToast');
   btn.disabled = true;
   toast.classList.remove('show');
+  hideGuide();
   frame.classList.add('scanning');
+  bandi.scan();                 // 반디가 유물 주위를 한 바퀴
   scanCount++;
   let result;
   try {
@@ -97,20 +118,51 @@ $('btnScan').addEventListener('click', async () => {
     console.error(e);
     result = { label: null };
   }
+
+  // ?debug: 클래스별 확률 표시 (인식 기준 조절용)
+  if (DEBUG && result.scores) {
+    const txt = Object.entries(result.scores).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ');
+    showDebug(`${txt} (기준 ${Math.round(RECOGNITION.threshold * 100)}%)`);
+  }
+
+  // 반디가 한 바퀴를 마치고 착지(찾음) 또는 깜박임(못 찾음)까지 기다림
+  await bandi.finish(!!result.label);
   frame.classList.remove('scanning');
 
   if (result.label) {
     current = ARTIFACTS.find(a => a.classLabel === result.label);
     frame.classList.add('found');
-    $('scanGuide').hidden = true;
     navigator.vibrate?.(60);
-    setTimeout(openFoundPopup, 1100);
+    setTimeout(openFoundPopup, 1300);
   } else {
     toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
     toast.classList.add('show');
     btn.disabled = false;
+    bandi.idle();
   }
 });
+
+// ── 반디 안내 카드 ──
+const GUIDE = {
+  first: ['반디 안내', '유물을 찾았나요?', '유물을 화면 가운데 두고 스캔하세요.'],
+  nudge: ['반디 안내', '스캔해 볼까요?', '유물을 네모 칸에 맞추고 아래 버튼을 눌러 보세요.'],
+};
+let guideTimer;
+function showGuide(kind) {
+  const g = $('scanGuide'), [small, strong, span] = GUIDE[kind];
+  g.querySelector('small').textContent = small;
+  g.querySelector('strong').textContent = strong;
+  g.querySelector('span').textContent = span;
+  $('scanToast').classList.remove('show');
+  g.hidden = false;
+  g.classList.add('show');
+  clearTimeout(guideTimer);
+  guideTimer = setTimeout(hideGuide, 5000);
+}
+function hideGuide() {
+  clearTimeout(guideTimer);
+  $('scanGuide').classList.remove('show');
+}
 
 // ── ③ 팝업 ──
 function openFoundPopup() {
@@ -198,22 +250,6 @@ $('btnMatchAgain').addEventListener('click', () => {
   matchShown = false;
 });
 
-// 목표 아이콘 시안 비교 (누를 때마다 1 → 2 → 3)
-// ※ 시안이 확정되면 이 부분을 지우고 index.html의 class="target v1"을 원하는 번호로 바꾸면 됩니다.
-const TARGET_VARIANTS = ['v1', 'v2', 'v3'];
-const TARGET_NAMES = ['시안 1 · 기존 원', '시안 2 · 큰 원', '시안 3 · 둥근 사각형'];
-let targetVariant = 0;
-$('target').addEventListener('click', () => {
-  const el = $('target');
-  el.classList.remove(TARGET_VARIANTS[targetVariant]);
-  targetVariant = (targetVariant + 1) % TARGET_VARIANTS.length;
-  el.classList.add(TARGET_VARIANTS[targetVariant]);
-  const toast = $('viewToast');
-  toast.textContent = TARGET_NAMES[targetVariant];
-  toast.classList.add('show');
-  clearTimeout(setMode.timer);
-  setMode.timer = setTimeout(() => toast.classList.remove('show'), 1500);
-});
 $('btnMatchOk').addEventListener('click', () => { $('popMatch').hidden = true; goHome(); });
 
 // 외부 / 내부 토글

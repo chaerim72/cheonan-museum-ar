@@ -116,6 +116,23 @@ body.mode-intro .steps { visibility: hidden; }
 .guide-card strong { font-size: 16px; font-weight: 600; }
 .guide-card span { font-size: 14px; color: rgba(255,255,255,.85); }
 
+/* 반디 궤도 연출 (스캔 화면) */
+.bandi-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+/* 겹침 순서: 네모 칸(1) < 반디(2) < 안내·버튼(3) */
+#scrScan .frame { z-index: 1; }
+#scrScan .guide-card, #scrScan .toast, #scrScan .btn-scan { z-index: 3; }
+
+/* 네모 칸 안쪽 빛 – 스캔 중에는 맥박처럼, 찾았을 때는 번쩍 */
+.frame::before {
+  content: ''; position: absolute; inset: 6px; border-radius: 12px; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255,170,100,.32), rgba(255,140,60,.12) 60%, transparent);
+  opacity: 0; transition: opacity .4s ease;
+}
+.frame.scanning::before { animation: glow-pulse .9s ease-in-out infinite; }
+.frame.found::before { animation: glow-flash 1.2s ease-out forwards; }
+@keyframes glow-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes glow-flash { 0% { opacity: 0; } 15% { opacity: 1; filter: brightness(1.8); } 100% { opacity: .45; } }
+
 .frame {
   position: absolute; left: 50%; top: 50%; width: 240px; height: 240px;
   transform: translate(-50%, -45%);
@@ -153,6 +170,16 @@ body.mode-intro .steps { visibility: hidden; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 #scanToast { top: auto; bottom: calc(var(--safe-b) + 150px); }
+/* 어두운 안내 상자 (반디 안내 카드와 같은 스타일) */
+.toast.dark {
+  border-radius: 16px; padding: 14px 20px;
+  background: rgba(20,15,11,.75); border: 1px solid rgba(255,255,255,.28);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  font-size: 15px; font-weight: 500;
+}
+/* 반디 안내 카드: 나타났다 사라짐 */
+.guide-card { opacity: 0; transform: translateY(-6px); transition: opacity .4s ease, transform .4s ease; pointer-events: none; }
+.guide-card.show { opacity: 1; transform: none; }
 
 .btn-scan {
   position: absolute; left: 50%; bottom: calc(var(--safe-b) + 40px); transform: translateX(-50%);
@@ -163,7 +190,6 @@ body.mode-intro .steps { visibility: hidden; }
 .btn-scan svg { width: 42px; height: 42px; }
 .btn-scan:active { background: var(--t50); }
 .btn-scan:disabled { background: var(--t30); opacity: .9; }
-
 /* ── ③ 발견 팝업 ── */
 .dim {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
@@ -209,6 +235,7 @@ body.mode-intro .steps { visibility: hidden; }
 
 /* 왼쪽 위: 찾아야 할 단면 – 시안 3가지 (v1 원 / v2 큰 원 / v3 둥근 사각형) */
 .target {
+  pointer-events: none;
   position: absolute; left: 14px; top: calc(var(--safe-t) + 58px);
   width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--t60);
   display: grid; place-items: center;

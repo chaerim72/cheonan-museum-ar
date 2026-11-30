@@ -49,7 +49,7 @@ export class Recognizer {
     await this.ready;
     if (this.demo) {
       await sleep(1300);
-      return { label: labels[0], prob: 1 };
+      return { label: labels[0], prob: 1, scores: { [labels[0]]: 1 } };
     }
     const sums = {};
     for (let i = 0; i < RECOGNITION.samples; i++) {
@@ -58,13 +58,15 @@ export class Recognizer {
       await sleep(RECOGNITION.sampleInterval);
     }
     let best = null, bestP = 0;
+    const scores = {};
     for (const [name, total] of Object.entries(sums)) {
       const avg = total / RECOGNITION.samples;
+      scores[name] = avg;
       if (avg > bestP) { best = name; bestP = avg; }
     }
     await sleep(300); // 스캔 연출이 너무 짧지 않게
-    if (labels.includes(best) && bestP >= RECOGNITION.threshold) return { label: best, prob: bestP };
-    return { label: null, prob: bestP, guess: best };
+    if (labels.includes(best) && bestP >= RECOGNITION.threshold) return { label: best, prob: bestP, scores };
+    return { label: null, prob: bestP, guess: best, scores };
   }
 }
 
