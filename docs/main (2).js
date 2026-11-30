@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────
 //  스캔 화면의 반디 연출
 //  대기  : 네모 칸 바깥 오른쪽 위에서 둥둥 → 시간이 지나면 왼쪽 아래로 이동해 둥둥
-//          → 더 오래 기다리면 스캔 버튼 위에서 공처럼 통통 (첫 '통!'에 onNudge 호출)
-//  스캔  : 유물(네모 칸) 주위를 한 바퀴 돌고
-//          찾았으면 → "찾았다!" 왼쪽 끝에 내려앉으며 빛이 퍼짐
+//          → 더 오래 기다리면 스캔 버튼 위에서 드리블하듯 통통 두 번 (첫 '통!'에 onNudge 호출)
+//  스캔  : 유물(네모 칸) 주위를 한 바퀴 돌고 네모 칸 안쪽 위에 멈춤
+//          찾았으면 → 그 자리에서 빛이 퍼짐
 //          못 찾았으면 → 깜박 → 불이 꺼지며 축 늘어짐 → 잠깐 꺼짐 → 지지직 켜지며 다시 떠오름
 // ─────────────────────────────────────────────
 
@@ -12,8 +12,10 @@ const MOVE_TO_LOWER = 7;     // 대기 시작 후 이 시간이 지나면 왼쪽
 const NUDGE_AFTER = 15;      // 대기 시작 후 이 시간이 지나면 스캔 버튼 위에서 통통
 const LOOP_TIME = 1.25;      // 스캔할 때 한 바퀴 도는 시간
 const TILT = -22 * Math.PI / 180;   // 스캔 궤도 기울기
-// 통통 튀기: 각 튀김의 높이(px)와 시간(초)
-const BOUNCES = [[46, 0.42], [30, 0.34], [16, 0.26], [6, 0.18]];
+// 드리블하듯 통통: 버튼 위에서 같은 높이로 두 번 튀기
+const DRIBBLE_H = 30;        // 튀는 높이(px) – 꼭대기에서 버튼 윗면까지
+const DRIBBLE_T = 0.44;      // 한 번 튀는 데 걸리는 시간(초) – 꼭대기 → 버튼 → 꼭대기
+const DRIBBLES = 2;          // 튀는 횟수
 
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
@@ -21,12 +23,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 export class BandiScan {
-  constructor(canvas, frameEl, { onNudge, onBounce } = {}) {
+  constructor(canvas, frameEl, { onNudge, onBounce, onMiss } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.frameEl = frameEl;
     this.onNudge = onNudge || (() => {});
     this.onBounce = onBounce || (() => {});
+    this.onMiss = onMiss || (() => {});   // 못 찾았을 때 반디가 축 늘어지기 시작하는 순간
     this.pos = null;        // 계산된 목표 위치
     this.shown = null;      // 실제로 그려지는 위치 (목표를 부드럽게 따라감 → 끊김 없음)
     this.light = 1;
@@ -80,7 +83,7 @@ export class BandiScan {
     const card = document.getElementById('scanGuide')?.getBoundingClientRect();
     const btn = document.getElementById('btnScan')?.getBoundingClientRect();
     const w = innerWidth, h = innerHeight;
-    const upperY = Math.max(r.top - 34, (card ? card.bottom : 0) + 22);
+    const upperY = Math.max(r.top - 60, 70);   // 안내 카드에 가려져도 괜찮음
     const lowerY = Math.min(r.bottom + 42, (btn ? btn.top : h) - 34);
     return {
       r, w, h, btn,
@@ -88,7 +91,6 @@ export class BandiScan {
       rx: Math.max(r.width * 0.78, w * 0.46), ry: r.height * 0.38,
       upper: { x: Math.min(r.right + 24, w - 26), y: upperY },   // 네모 칸 오른쪽 위 바깥
       lower: { x: Math.max(r.left - 20, 26), y: lowerY },         // 네모 칸 왼쪽 아래 바깥
-      land: { x: r.left + 6, y: r.top + r.height / 2 },   // "찾았다!" 왼쪽 끝
     };
   }
 
@@ -129,6 +131,7 @@ export class BandiScan {
     if (!this.shown) this.shown = { ...g.upper };
 
     let x, y, scale = 1, follow = 14;   // follow: 따라가는 빠르기 (클수록 즉각)
+    this.squash = { sx: 1, sy: 1 };
     const bob = { x: Math.sin(now / 1400) * 4, y: Math.sin(now / 900) * 6 };
 
     // ───── 대기 ─────
@@ -140,38 +143,41 @@ export class BandiScan {
 
       if (name === 'nudge' && g.btn) {
         // 스캔 버튼 위로 날아가서 공처럼 통통
-        const ground = { x: g.btn.left + g.btn.width / 2, y: g.btn.top - 12 };
-        const fly = 0.9, fall = BOUNCES[0][1] / 2;
+        const ground = { x: g.btn.left + g.btn.width / 2, y: g.btn.top - 6 };   // 버튼 윗면에 닿는 위치
+        const apex = { x: ground.x, y: ground.y - DRIBBLE_H };
+        const fly = 0.85;
+        const total = fly + DRIBBLE_T * DRIBBLES + 0.5;
+        let hit = -1, sx = 1, sy = 1;
+        x = apex.x;
         if (pt < fly) {
+          // 버튼 위 꼭대기 위치로 날아오기
           const k = ease(pt / fly);
-          x = lerp(this.phaseFrom.x, ground.x, k);
-          y = lerp(this.phaseFrom.y, ground.y - BOUNCES[0][0], k) - Math.sin(k * Math.PI) * 40;
+          x = lerp(this.phaseFrom.x, apex.x, k);
+          y = lerp(this.phaseFrom.y, apex.y, k) - Math.sin(k * Math.PI) * 20;
+        } else if (pt < fly + DRIBBLE_T * DRIBBLES) {
+          // 중력 곡선: 꼭대기에서 천천히 → 떨어질수록 빨라짐 → 버튼에 닿고 → 다시 느려지며 꼭대기로
+          const tt = pt - fly, n = Math.floor(tt / DRIBBLE_T), u = (tt % DRIBBLE_T) / DRIBBLE_T;
+          const v = 2 * u - 1;                     // -1(꼭대기) → 0(버튼) → 1(꼭대기)
+          y = ground.y - DRIBBLE_H * v * v;
+          hit = u >= 0.5 ? n : n - 1;
+          // 늘어남·찌그러짐: 빠를수록 세로로 길쭉, 닿는 순간 옆으로 납작
+          const speed = 1 - Math.abs(v);           // 버튼 가까울수록 1
+          sy = 1 + 0.22 * speed; sx = 1 - 0.12 * speed;
+          const c = Math.abs(u - 0.5);
+          if (c < 0.06) { const q = 1 - c / 0.06; sx = 1 + 0.35 * q; sy = 1 - 0.32 * q; }
         } else {
-          // 높은 곳에서 떨어져 바닥(버튼)에 닿을 때마다 '통!'
-          let tt = pt - fly, hit = -1;
-          x = ground.x;
-          if (tt < fall) {
-            y = ground.y - BOUNCES[0][0] * (1 - Math.pow(tt / fall, 2));
-          } else {
-            tt -= fall; hit = 0;
-            let i = 0;
-            while (i < BOUNCES.length && tt > BOUNCES[i][1]) { tt -= BOUNCES[i][1]; i++; hit++; }
-            if (i < BOUNCES.length) {
-              const [hgt, dur] = BOUNCES[i], k = tt / dur;
-              y = ground.y - hgt * 4 * k * (1 - k);     // 포물선
-            } else y = ground.y;
-          }
-          if (hit > this._hits && hit < BOUNCES.length) {
-            this._hits = hit;
-            this.onBounce(hit);                   // 버튼 눌림
-            if (hit === 0) this.onNudge();        // 첫 번째 '통!'에 안내 문구
-          }
-          // 닿을 때 살짝 납작하게
-          scale = 1 - clamp01(1 - (ground.y - y) / 10) * 0.12;
-          follow = 40;
-          const total = fly + fall + BOUNCES.reduce((s, b) => s + b[1], 0) + 0.6;
-          if (pt > total) { this.idleSince = now; this.phase = null; this._hits = -1; }
+          // 마지막엔 꼭대기에서 살짝 떠올랐다가 돌아감
+          const k = easeOut(clamp01((pt - fly - DRIBBLE_T * DRIBBLES) / 0.5));
+          y = apex.y - 8 * k;
         }
+        this.squash = { sx, sy };
+        if (hit > this._hits && hit < DRIBBLES) {
+          this._hits = hit;
+          this.onBounce(hit);
+          if (hit === 0) this.onNudge();        // 첫 번째 '통!'에 안내 문구
+        }
+        follow = 60;
+        if (pt > total) { this.idleSince = now; this.phase = null; this._hits = -1; }
       } else {
         const spot = g[name] || g.upper;
         const dur = name === 'lower' ? 2.4 : 1.4;
@@ -187,14 +193,25 @@ export class BandiScan {
     // ───── 스캔 ─────
     if (this.mode === 'scan') {
       const s = this._scan, t = (now - s.t0) / 1000;
-      this.orbitAlpha = Math.min(0.55, this.orbitAlpha + dt * 2);
-      // 첫 바퀴는 출발각 → 왼쪽 끝(찾았다! 쪽)까지, 결과가 늦으면 한 바퀴씩 더 돎
-      const laps = t / LOOP_TIME;
-      let first = Math.PI - s.a0;
-      while (first < Math.PI * 2 * 0.95) first += Math.PI * 2;
-      if (!s.endLaps && s.result) s.endLaps = Math.max(1, Math.ceil(laps));
-      const L = s.endLaps ? Math.min(laps, s.endLaps) : laps;
-      const angle = s.a0 + first * Math.min(L, 1) + Math.PI * 2 * Math.max(0, L - 1);
+      // 일정한 속도로 돌다가, 결과가 나오면 정해진 자리까지 감속하며 도착
+      //  찾음·못 찾음 모두 궤도 위쪽(네모 칸 안쪽 위)에 멈춤
+      const w = Math.PI * 2 / LOOP_TIME;
+      if (s.result && s.A1 === undefined) {
+        const A1 = s.a0 + w * t;
+        let end = Math.PI * 1.5;
+        const minEnd = Math.max(A1 + 0.8, s.a0 + Math.PI * 2 * 0.9);   // 적어도 한 바퀴
+        while (end < minEnd) end += Math.PI * 2;
+        s.A1 = A1; s.t1 = t; s.endA = end; s.dur = 2 * (end - A1) / w;
+      }
+      let angle, arrived = false;
+      if (s.A1 === undefined) angle = s.a0 + w * t;
+      else {
+        const k = clamp01((t - s.t1) / s.dur);
+        angle = s.A1 + (s.endA - s.A1) * (1 - (1 - k) * (1 - k));
+        arrived = k >= 1;
+      }
+      this.trailAngle = angle;
+      this.orbitAlpha += ((arrived ? 0 : 0.9) - this.orbitAlpha) * Math.min(1, dt * 5);
       const p = this._orbit(angle, g);
       const join = ease(clamp01(t / 0.3));
       x = lerp(s.from.x, p.x, join);
@@ -202,21 +219,22 @@ export class BandiScan {
       scale = 0.75 + 0.25 * (p.z + 1) / 2;
       follow = 30;
 
-      if (s.endLaps && L >= s.endLaps) {
+      if (arrived) {
         if (!s.endT0) s.endT0 = now;
         const et = (now - s.endT0) / 1000;
         if (s.result === 'found') {
-          // 찾았다! 왼쪽 끝에 내려앉기
-          const k = ease(clamp01(et / 0.35));
-          x = lerp(p.x, g.land.x, k) + bob.x * 0.3 * k;
-          y = lerp(p.y, g.land.y, k) + bob.y * 0.3 * k;
-          scale = lerp(scale, 1.15, k);
-          if (et > 0.35 && !s.burstDone) { s.burstDone = true; this.burst = 1; }
-          if (et > 0.35 && s.done) { const d = s.done; s.done = null; d(); }
+          // 그 자리에 멈춰 빛이 퍼지고, 천천히 둥둥으로 이어짐
+          const k = ease(clamp01(et / 0.6));
+          x = p.x + bob.x * k;
+          y = p.y + bob.y * k;
+          scale = lerp(scale, 1.15, ease(clamp01(et / 0.3)));
+          if (!s.burstDone) { s.burstDone = true; this.burst = 1; }
+          if (s.done) { const d = s.done; s.done = null; d(); }
         } else {
           // 깜박 → 꺼지며 축 늘어짐 → 잠깐 꺼짐 → 지지직 켜지며 다시 떠오름
           const sag = 34;
           x = p.x; y = p.y; follow = 40;
+          if (et >= 0.5 && !s.missFired) { s.missFired = true; this.onMiss(); }   // 축 늘어질 때 안내 문구
           if (et < 0.5) {
             this.light = Math.sin(et * Math.PI * 12) > 0 ? 1 : 0.2;
           } else if (et < 1.0) {
@@ -255,19 +273,34 @@ export class BandiScan {
     }
     this.scale += (scale - this.scale) * (1 - Math.exp(-20 * dt));
     const P = this.shown;
+    // 꼬리: 반디가 '실제로' 지나간 자리를 기록 (스캔 중에만) → 반디와 항상 붙어 있음
+    this.history = this.history || [];
+    if (this.mode === 'scan' && this.orbitAlpha > 0.05) this.history.push({ x: P.x, y: P.y, t: now });
+    while (this.history.length && now - this.history[0].t > 380) this.history.shift();
 
-    // 스캔 궤도 선 (스캔 중에만 은은하게)
-    if (this.orbitAlpha > 0.01) {
-      ctx.lineWidth = 1.3;
-      for (let i = 0; i < 72; i++) {
-        const p0 = this._orbit((i / 72) * Math.PI * 2, g), p1 = this._orbit(((i + 1) / 72) * Math.PI * 2, g);
-        ctx.strokeStyle = `rgba(240,102,0,${this.orbitAlpha * (p0.z > 0 ? 1 : 0.4)})`;
-        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    // 반디가 지나간 자리만 잠깐 남는 궤적 (꼬리로 갈수록 가늘고 흐려짐)
+    const H = this.history;
+    if (H.length > 1) {
+      ctx.lineCap = 'round';
+      const fade = Math.max(this.orbitAlpha, 0.0);
+      for (let i = 1; i < H.length; i++) {
+        const f = 1 - (now - H[i].t) / 380;       // 최근일수록 1
+        if (f <= 0) continue;
+        ctx.strokeStyle = `rgba(255,${130 + 70 * f | 0},${60 + 90 * f | 0},${0.9 * f * f * Math.max(fade, f * 0.6)})`;
+        ctx.lineWidth = 0.6 + 2.6 * f;
+        ctx.beginPath(); ctx.moveTo(H[i - 1].x, H[i - 1].y); ctx.lineTo(H[i].x, H[i].y); ctx.stroke();
       }
     }
 
     // 반디
     const L = this.light;
+    // 찌그러짐·늘어남도 부드럽게 (아주 빠르게 따라감)
+    this.sx = (this.sx ?? 1) + (this.squash.sx - (this.sx ?? 1)) * (1 - Math.exp(-40 * dt));
+    this.sy = (this.sy ?? 1) + (this.squash.sy - (this.sy ?? 1)) * (1 - Math.exp(-40 * dt));
+    ctx.save();
+    ctx.translate(P.x, P.y);
+    ctx.scale(this.sx, this.sy);
+    ctx.translate(-P.x, -P.y);
     if (L > 0.02) {
       const R = 28 * this.scale * (1 + Math.sin(now / 420) * 0.1);
       const glow = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, R);
@@ -283,6 +316,7 @@ export class BandiScan {
       ctx.fillStyle = `rgba(150,120,100,${0.55 * (1 - L)})`;
       ctx.beginPath(); ctx.arc(P.x, P.y, 4.5 * this.scale, 0, Math.PI * 2); ctx.fill();
     }
+    ctx.restore();
 
     // 찾았다! 빛 퍼짐
     if (this.burst > 0) {

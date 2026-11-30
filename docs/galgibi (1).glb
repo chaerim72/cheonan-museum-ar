@@ -38,6 +38,12 @@ $('introHint').textContent = first.introHint;
 const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.getElementById('frame'), {
   // 오래 기다리면 반디가 스캔 버튼 위에서 통통 – 첫 '통!'에 안내 문구
   onNudge: () => { if (!$('btnScan').disabled) showGuide('nudge'); },
+  // 못 찾았을 때 반디가 축 늘어지는 순간에 안내 문구
+  onMiss: () => {
+    const toast = $('scanToast');
+    toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
+    toast.classList.add('show');
+  },
 });
 
 function show(name) {
@@ -135,10 +141,7 @@ $('btnScan').addEventListener('click', async () => {
     navigator.vibrate?.(60);
     setTimeout(openFoundPopup, 1300);
   } else {
-    toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
-    toast.classList.add('show');
-    btn.disabled = false;
-    bandi.idle();
+    btn.disabled = false;   // 안내 문구는 반디가 늘어질 때 이미 나옴 (onMiss)
   }
 });
 
