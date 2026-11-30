@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>유물 탐색 체험 · PC 미리보기</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <style>
+    :root { --t60: #f06600; --bg: #15110d; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: #eae1d8;
+      font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif; }
+    .wrap { height: 100%; display: flex; align-items: center; justify-content: center; gap: 56px; padding: 24px; }
+    /* 휴대폰 틀 (iPhone 크기 390 × 844) */
+    .phone-box { flex: none; }
+    .phone {
+      width: 414px; height: 868px; padding: 12px; border-radius: 56px;
+      background: #000; box-shadow: 0 0 0 2px #3a332c, 0 30px 80px rgba(0,0,0,.6);
+      transform-origin: top left;
+    }
+    .phone iframe { width: 390px; height: 844px; border: 0; border-radius: 44px; display: block; background: #0d0a08; }
+    .side { max-width: 320px; font-size: 15px; line-height: 1.65; }
+    .side h1 { font-size: 22px; margin: 0 0 16px; color: #fff; }
+    .side h2 { font-size: 14px; margin: 24px 0 8px; color: var(--t60); }
+    .side ul { margin: 0; padding-left: 18px; }
+    .side code { background: #2a241f; padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+    .side a { color: #ffb692; }
+    .side button { margin-top: 20px; height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--t60);
+      background: transparent; color: #ffb692; font: inherit; font-size: 14px; cursor: pointer; }
+    @media (max-width: 860px) { .side { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="phone-box"><div class="phone" id="phone"><iframe id="app" allow="camera; fullscreen"></iframe></div></div>
+    <div class="side">
+      <h1>PC 미리보기</h1>
+      <p>실제 휴대폰 화면 크기(390 × 844)로 보여줍니다.</p>
+      <h2>조작</h2>
+      <ul>
+        <li>마우스 드래그: 유물 돌리기</li>
+        <li>마우스 휠 / 트랙패드 두 손가락: 확대·축소</li>
+      </ul>
+      <h2>참고</h2>
+      <ul>
+        <li>웹캠이 없거나 권한을 거절해도 그대로 진행돼요.</li>
+        <li>인식 모델이 없으면 스캔 버튼을 누를 때 항상 성공해요(데모 모드).</li>
+        <li>휴대폰 틀 없이 보려면 주소 끝에 <code>?noframe</code>을 붙이세요.</li>
+      </ul>
+      <button id="reload">처음부터 다시</button>
+    </div>
+  </div>
+  <script>
+    // 터치 기기에서 이 페이지가 열리면 휴대폰 화면으로 되돌림
+    if ((navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || matchMedia('(any-pointer: coarse)').matches) {
+      const back = new URLSearchParams(location.search); back.set('noframe', '1');
+      location.replace('index.html?' + back.toString());
+    }
+    const qs = new URLSearchParams(location.search);
+    qs.set('framed', '1');
+    const app = document.getElementById('app');
+    app.src = 'index.html?' + qs.toString();
+    document.getElementById('reload').onclick = () => app.contentWindow.location.reload();
+    // 창 높이에 맞춰 휴대폰 틀 크기 조절
+    const phone = document.getElementById('phone'), box = phone.parentElement;
+    function fit() {
+      const s = Math.min(1, (innerHeight - 48) / 868);
+      phone.style.transform = `scale(${s})`;
+      box.style.width = 414 * s + 'px';
+      box.style.height = 868 * s + 'px';
+    }
+    addEventListener('resize', fit); fit();
+  </script>
+</body>
+</html>
