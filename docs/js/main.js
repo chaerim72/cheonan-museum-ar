@@ -35,6 +35,7 @@ $('introCaption').textContent = first.introCaption;
 $('introRoom').textContent = first.room;
 $('introHint').textContent = first.introHint;
 
+let missToastTimer;
 const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.getElementById('frame'), {
   // 오래 기다리면 반디가 스캔 버튼 위에서 통통 – 첫 '통!'에 안내 문구
   onNudge: () => { if (!$('btnScan').disabled) showGuide('nudge'); },
@@ -43,8 +44,13 @@ const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.get
     const toast = $('scanToast');
     toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
     toast.classList.add('show');
+    // 글을 다 읽을 정도 시간 뒤에 사라짐
+    clearTimeout(missToastTimer);
+    missToastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
   },
 });
+
+window.__bandi = bandi; // 디버그용
 
 function show(name) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
@@ -113,13 +119,18 @@ $('btnScan').addEventListener('click', async () => {
   const btn = $('btnScan'), frame = $('frame'), toast = $('scanToast');
   btn.disabled = true;
   toast.classList.remove('show');
+  clearTimeout(missToastTimer);
   hideGuide();
   frame.classList.add('scanning');
   bandi.scan();                 // 반디가 유물 주위를 한 바퀴
   scanCount++;
   let result;
   try {
-    result = await recognizer.scan(video, ARTIFACTS.map(a => a.classLabel));
+    // 안전장치: 인식이 10초 넘게 걸리면 실패로 처리 (무한 로딩 방지)
+    result = await Promise.race([
+      recognizer.scan(video, ARTIFACTS.map(a => a.classLabel)),
+      new Promise(res => setTimeout(() => res({ label: null, timeout: true }), 10000)),
+    ]);
   } catch (e) {
     console.error(e);
     result = { label: null };

@@ -62,18 +62,31 @@ export class BandiScan {
 
   // ── 스캔 시작 ──
   scan() {
+    // 이전 스캔이 아직 안 끝났으면 정리
+    if (this._scan?.done) { const d = this._scan.done; this._scan.done = null; d(); }
     this.mode = 'scan';
     const g = this._geo(), from = this.shown || g.upper;
     const a0 = Math.atan2((from.y - g.cy) / g.ry, (from.x - g.cx) / g.rx);
-    this._scan = { a0, t0: performance.now(), from: { ...from }, result: null, done: null };
+    // 궤도 위치는 스캔 시작 순간에 고정 (도중에 화면 높이가 바뀌어도 원이 따라 움직이지 않게)
+    const geo = { cx: g.cx, cy: g.cy, rx: g.rx, ry: g.ry };
+    this._scan = { a0, geo, t0: performance.now(), from: { ...from }, result: null, done: null };
   }
 
   // ── 스캔 결과 전달. 착지 / 꺼졌다 켜지기 연출이 끝나면 resolve ──
   finish(found) {
     return new Promise((resolve) => {
-      if (!this._scan) return resolve();
-      this._scan.result = found ? 'found' : 'miss';
-      this._scan.done = resolve;
+      const s = this._scan;
+      if (!s || this.mode !== 'scan') return resolve();
+      s.result = found ? 'found' : 'miss';
+      s.done = resolve;
+      // 안전장치: 애니메이션이 어떤 이유로 멈춰도 몇 초 뒤엔 반드시 다음으로
+      setTimeout(() => {
+        if (s.done) {
+          const d = s.done; s.done = null;
+          if (s.result === 'miss') { this.light = 1; this.idle(); }
+          d();
+        }
+      }, 5000);
     });
   }
 
@@ -113,6 +126,15 @@ export class BandiScan {
     }
   }
 
+  // 시간 기준점들을 한꺼번에 뒤로 미룸 (일시정지 효과)
+  _shiftTime(ms) {
+    this._last += ms;
+    if (this.idleSince) this.idleSince += ms;
+    if (this.phaseT0) this.phaseT0 += ms;
+    if (this._scan) { this._scan.t0 += ms; if (this._scan.endT0) this._scan.endT0 += ms; }
+    if (this.history) this.history.forEach(h => { h.t += ms; });
+  }
+
   // 대기 중 한 장면에서 다른 장면으로: 시작 위치를 기억해 곡선으로 이동
   _phase(name, now) {
     if (this.phase === name) return;
@@ -123,6 +145,9 @@ export class BandiScan {
 
   _tick(now) {
     this.raf = requestAnimationFrame(this._tick);
+    // 화면이 잠깐 멈췄다 풀리면(렉, 다른 앱 갔다 오기) 그동안을 '일시정지'로 처리 → 위치가 툭 튀지 않음
+    const gap = now - this._last;
+    if (gap > 200) this._shiftTime(gap - 16);
     const dt = Math.min(0.05, (now - this._last) / 1000);
     this._last = now;
     this._resize();
@@ -212,7 +237,7 @@ export class BandiScan {
       }
       this.trailAngle = angle;
       this.orbitAlpha += ((arrived ? 0 : 0.9) - this.orbitAlpha) * Math.min(1, dt * 5);
-      const p = this._orbit(angle, g);
+      const p = this._orbit(angle, { ...g, ...s.geo });
       const join = ease(clamp01(t / 0.3));
       x = lerp(s.from.x, p.x, join);
       y = lerp(s.from.y, p.y, join);
