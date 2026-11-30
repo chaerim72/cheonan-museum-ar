@@ -1,0 +1,269 @@
+// ─────────────────────────────────────────────
+//  화면 흐름: 인트로 → 스캔 → 찾았다! 팝업 → 3D 보기
+// ─────────────────────────────────────────────
+import { ARTIFACTS, RECOGNITION } from './config.js';
+import { Recognizer } from './recognizer.js';
+
+const $ = (id) => document.getElementById(id);
+const VIEW_HINT = document.getElementById('viewToast').innerHTML;
+const FRAMED = new URLSearchParams(location.search).has('framed');
+const DEBUG = new URLSearchParams(location.search).has('debug');
+// 화면 맨 아래 작은 디버그 글씨 (?debug 일 때만)
+function showDebug(text) {
+  let d = document.getElementById('debugScan');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'debugScan';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:99;font:600 12px/1.4 monospace;color:#fff;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:6px;pointer-events:none;text-align:center';
+    document.body.appendChild(d);
+  }
+  d.textContent = text;
+}
+const video = $('camera');
+const screens = { intro: $('scrIntro'), scan: $('scrScan'), view: $('scrView') };
+
+let recognizer = null;
+let viewer = null;
+let current = null;        // 인식된 유물
+let startedAt = 0;
+let scanCount = 0;
+
+// ── 인트로 문구 채우기 (첫 번째 유물 기준) ──
+const first = ARTIFACTS[0];
+$('introCaption').textContent = first.introCaption;
+$('introRoom').textContent = first.room;
+$('introHint').textContent = first.introHint;
+
+function show(name) {
+  for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
+  document.body.className = 'mode-' + name;
+  const step = { intro: -1, scan: 1, view: 2 }[name];
+  [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
+}
+
+function showError(msg) {
+  const box = $('errorBox');
+  box.innerHTML = msg;
+  box.hidden = false;
+}
+
+// ── 카메라 ──
+async function startCamera() {
+  if (video.srcObject) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('이 브라우저에서는 카메라를 쓸 수 없어요.<br>Safari 또는 Chrome으로 열어 주세요.');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+  });
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+}
+
+// ── ① 인트로 → ② 스캔 ──
+$('btnStart').addEventListener('click', async () => {
+  $('errorBox').hidden = true;
+  try {
+    await startCamera();
+  } catch (e) {
+    // PC 미리보기에서는 카메라가 없어도 그대로 진행
+    // PC 미리보기이거나 카메라 장치 자체가 없으면(NotFoundError) 카메라 없이 진행
+    if (FRAMED || e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
+      console.warn('[camera] 카메라 없이 진행', e);
+    } else {
+      const denied = e.name === 'NotAllowedError';
+      showError(denied
+        ? '카메라 권한이 필요해요.<br>브라우저 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.'
+        : (e.message || '카메라를 시작하지 못했어요.'));
+      return;
+    }
+  }
+  if (!recognizer) recognizer = new Recognizer();
+  startedAt = performance.now();
+  scanCount = 0;
+  resetScanUI();
+  show('scan');
+  // 3D 모듈은 미리 불러 두기
+  loadViewerModule();
+});
+
+function resetScanUI() {
+  $('frame').classList.remove('scanning', 'found');
+  $('btnScan').disabled = false;
+  $('scanToast').classList.remove('show');
+  $('scanGuide').hidden = false;
+}
+
+// ── ② 스캔 ──
+$('btnScan').addEventListener('click', async () => {
+  const btn = $('btnScan'), frame = $('frame'), toast = $('scanToast');
+  btn.disabled = true;
+  toast.classList.remove('show');
+  frame.classList.add('scanning');
+  scanCount++;
+  let result;
+  try {
+    result = await recognizer.scan(video, ARTIFACTS.map(a => a.classLabel));
+  } catch (e) {
+    console.error(e);
+    result = { label: null };
+  }
+  frame.classList.remove('scanning');
+
+  // ?debug: 클래스별 확률 표시 (인식 기준 조절용)
+  if (DEBUG && result.scores) {
+    const txt = Object.entries(result.scores).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ');
+    showDebug(`${txt} (기준 ${Math.round(RECOGNITION.threshold * 100)}%)`);
+  }
+
+  if (result.label) {
+    current = ARTIFACTS.find(a => a.classLabel === result.label);
+    frame.classList.add('found');
+    $('scanGuide').hidden = true;
+    navigator.vibrate?.(60);
+    setTimeout(openFoundPopup, 1100);
+  } else {
+    toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
+    toast.classList.add('show');
+    btn.disabled = false;
+  }
+});
+
+// ── ③ 팝업 ──
+function openFoundPopup() {
+  const sec = Math.round((performance.now() - startedAt) / 1000);
+  $('statTime').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초` : `${sec}초`;
+  $('statScan').textContent = String(scanCount).padStart(2, '0') + '회';
+  $('popRoom').textContent = current.room;
+  $('popName').textContent = current.name;
+  $('popText').innerHTML = current.foundText;
+  $('popFound').hidden = false;
+}
+
+$('btnView').addEventListener('click', async () => {
+  $('popFound').hidden = true;
+  show('view');
+  $('loading').hidden = false;
+  $('viewToast').innerHTML = VIEW_HINT;
+  $('viewToast').classList.add('show');
+  try {
+    const v = await getViewer();
+    await v.load(current);
+    v.reset(true);
+    v.setTarget(current.target);
+    $('target').hidden = !current.target;
+    if (current.target) $('targetImg').src = current.target.icon;
+    matchShown = false;
+    setMode('outer', { silent: true });
+  } catch (e) {
+    console.error(e);
+    showError('3D 모델을 불러오지 못했어요.<br>' + (e.message || ''));
+  }
+  $('loading').hidden = true;
+});
+
+// ── ④ 3D 보기 ──
+let viewerModule;
+function loadViewerModule() {
+  return viewerModule || (viewerModule = import('./viewer.js'));
+}
+async function getViewer() {
+  if (viewer) return viewer;
+  const { ArtifactViewer } = await loadViewerModule();
+  viewer = new ArtifactViewer($('stage'), {
+    onMatchChange(matched) {
+      document.body.classList.toggle('matched', matched);
+      if (matched && !matchShown) {
+        matchShown = true;
+        navigator.vibrate?.([40, 60, 40]);
+        setTimeout(openMatchPopup, 1300);
+      }
+    },
+  });
+  // 첫 조작이 시작되면 안내 문구 숨김
+  $('stage').addEventListener('pointerdown', () => {
+    setTimeout(() => $('viewToast').classList.remove('show'), 2500);
+  }, { once: true });
+  return viewer;
+}
+
+$('btnReset').addEventListener('click', () => viewer?.reset());
+
+// ?debug: 단면 유사도 표시 (정답 기준 조절용)
+if (new URLSearchParams(location.search).has('debug')) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:600 12px/1.4 monospace;color:#fff;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;pointer-events:none';
+  document.body.appendChild(d);
+  setInterval(() => {
+    if (!viewer?.target) { d.textContent = ''; return; }
+    d.textContent = `유사도 ${Math.round((viewer.similarity || 0) * 100)}% / 기준 ${Math.round(viewer.target.similarity * 100)}%`;
+  }, 200);
+}
+
+// ── ⑤ 단면 찾기 성공 ──
+let matchShown = false;
+function openMatchPopup() {
+  if (!document.body.classList.contains('matched') && !matchShown) return;
+  $('matchTitle').innerHTML = current.target.title;
+  $('matchText').innerHTML = current.target.text;
+  $('popMatch').hidden = false;
+}
+// 다시 들여다보기: 유물 방향을 처음으로 되돌리고 다시 찾을 수 있게
+$('btnMatchAgain').addEventListener('click', () => {
+  $('popMatch').hidden = true;
+  viewer?.reset();
+  matchShown = false;
+});
+
+// 목표 아이콘 시안 비교 (누를 때마다 1 → 2 → 3)
+// ※ 시안이 확정되면 이 부분을 지우고 index.html의 class="target v1"을 원하는 번호로 바꾸면 됩니다.
+const TARGET_VARIANTS = ['v1', 'v2', 'v3'];
+const TARGET_NAMES = ['시안 1 · 기존 원', '시안 2 · 큰 원', '시안 3 · 둥근 사각형'];
+let targetVariant = 0;
+$('target').addEventListener('click', () => {
+  const el = $('target');
+  el.classList.remove(TARGET_VARIANTS[targetVariant]);
+  targetVariant = (targetVariant + 1) % TARGET_VARIANTS.length;
+  el.classList.add(TARGET_VARIANTS[targetVariant]);
+  const toast = $('viewToast');
+  toast.textContent = TARGET_NAMES[targetVariant];
+  toast.classList.add('show');
+  clearTimeout(setMode.timer);
+  setMode.timer = setTimeout(() => toast.classList.remove('show'), 1500);
+});
+$('btnMatchOk').addEventListener('click', () => { $('popMatch').hidden = true; goHome(); });
+
+// 외부 / 내부 토글
+function setMode(mode, { silent = false } = {}) {
+  const seg = $('modeToggle');
+  seg.classList.toggle('inner', mode === 'inner');
+  for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  document.body.classList.toggle('inner', mode === 'inner');
+  viewer?.setMode(mode);
+  const toast = $('viewToast');
+  if (mode === 'inner') {
+    toast.innerHTML = '확대하면 <em>더 깊이</em>, 축소하면 얕게 잘려요.<br>왼쪽 위 모양과 같은 단면을 찾아보세요!';
+    toast.classList.add('show');
+    clearTimeout(setMode.timer);
+    setMode.timer = setTimeout(() => toast.classList.remove('show'), 3000);
+    navigator.vibrate?.(15);
+  } else if (!silent) toast.classList.remove('show');
+}
+for (const b of $('modeToggle').querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
+
+// ── 홈 버튼: 처음으로 ──
+function goHome() {
+  $('popFound').hidden = true;
+  $('errorBox').hidden = true;
+  $('popMatch').hidden = true;
+  show('intro');
+}
+$('btnHome').addEventListener('click', goHome);
+
+// ?collect: 인식 모델 학습용 사진 수집 모드
+if (new URLSearchParams(location.search).has('collect')) {
+  import('./collect.js').then(m => m.startCollect());
+} else {
+  show('intro');
+}
