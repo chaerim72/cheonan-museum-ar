@@ -4,6 +4,13 @@
 //  (문구는 자유롭게 고쳐도 됩니다)
 // ─────────────────────────────────────────────
 
+// 첫 화면(인트로) 문구 – 특정 유물이 아니라 서비스 전체 안내
+export const INTRO = {
+  chip: '천안박물관',
+  caption: '상설전시실 어딘가에 있어요!',
+  hint: '전시실 곳곳에 숨은 유물을 찾아보세요!',
+};
+
 export const ARTIFACTS = [
   {
     id: 'galgibi',
@@ -19,9 +26,6 @@ export const ARTIFACTS = [
     surfaceColor: '#8a8378',
     // 단면(잘린 면) 색 – 어두운 단색
     sectionColor: '#2a2420',
-    // 인트로 화면 문구
-    introCaption: '고려실 어딘가에 있어요!',
-    introHint: '돌을 깎아 만든 유물을 찾아보세요!',
     // 단면 찾기 게임: 이 방향·깊이로 자른 단면을 찾으면 성공
     target: {
       icon: 'img/target-galgibi.svg',   // 왼쪽 위에 보여줄 목표 단면 실루엣
@@ -40,15 +44,13 @@ export const ARTIFACTS = [
   },
   {
     id: 'jar',
-    name: '항아리',                   // ※ 정확한 유물 이름으로 바꿔 주세요
+    name: '짧은 목 항아리',            // 둥근 바닥 짧은 목 항아리 (이름이 길어 줄임)
     room: '선사·고대실',
     classLabel: '항아리',             // 인식 모델에 '항아리' 클래스를 추가할 때 같은 이름으로
     model: 'models/jar.glb',
     rotation: [-90, 0, 0],
     surfaceColor: '#9a7058',          // 토기 느낌의 갈색
     sectionColor: '#2a2018',
-    introCaption: '선사·고대실 어딘가에 있어요!',
-    introHint: '흙으로 빚은 유물을 찾아보세요!',
     target: {
       icon: 'img/target-jar.svg',
       rotation: [0, 0, 0],              // 정면 (둥근 항아리라 어느 쪽이든 같은 모양)
@@ -58,7 +60,7 @@ export const ARTIFACTS = [
       axis: [0, 1, 0],                   // 항아리의 세로 중심축
       angleTolerance: 12,                // 축 기울기 허용 오차 (도) – 작을수록 어려움
       depthTolerance: 0.08,              // 깊이 허용 오차 – 작을수록 어려움
-      title: '항아리의 <em>숨은 단면</em>을<br>찾았어요!',
+      title: '짧은 목 항아리의<br><em>숨은 단면</em>을 찾았어요!',
       text: '가운데를 세로로 자른 항아리의 속 모습이에요.<br>얇은 벽으로 빚어진 형태를 확인해 보세요.',
     },
     foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',

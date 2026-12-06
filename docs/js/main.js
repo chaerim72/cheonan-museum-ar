@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────
 //  화면 흐름: 인트로 → 스캔 → 찾았다! 팝업 → 3D 보기
 // ─────────────────────────────────────────────
-import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION } from './config.js';
+import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION, INTRO } from './config.js';
 import { Recognizer } from './recognizer.js';
 import { BandiScan } from './bandi-scan.js';
 
@@ -30,10 +30,9 @@ let startedAt = 0;
 let scanCount = 0;
 
 // ── 인트로 문구 채우기 (첫 번째 유물 기준) ──
-const first = ARTIFACTS[0];
-$('introCaption').textContent = first.introCaption;
-$('introRoom').textContent = first.room;
-$('introHint').textContent = first.introHint;
+$('introCaption').textContent = INTRO.caption;
+$('introRoom').textContent = INTRO.chip;
+$('introHint').textContent = INTRO.hint;
 
 let missToastTimer;
 const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.getElementById('frame'), {
