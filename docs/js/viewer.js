@@ -14,6 +14,8 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
+const lerp = (a, b, t) => a + (b - a) * t;
+
 // 확대·축소 범위 (처음 크기 = 1)
 const MAX_ZOOM_OUT = 1.6;   // 이만큼 작아질 수 있음
 const MAX_ZOOM_IN = 2.6;    // 이만큼 커질 수 있음
@@ -240,6 +242,22 @@ export class ArtifactViewer {
     return Math.max(this.homeDist / z, this.minDist || 0);
   }
 
+  // 지금 돌아간 방향에서 유물 전체가 화면 안(여백 포함)에 들어오는 카메라 거리
+  _fitDist() {
+    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
+    const tanV = Math.tan(vfov / 2) * 0.82, tanH = tanV * this.camera.aspect * 0.92 / 0.82;
+    const b = this.bbox, c = new THREE.Vector3(), q = this.model.quaternion;
+    // 카메라 기준 축 (살짝 위에서 내려다봄)
+    const back = this.camDir.clone(), right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3().crossVectors(back, right).negate();
+    let need = 0;
+    for (let i = 0; i < 8; i++) {
+      c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyQuaternion(q);
+      const z = c.dot(back), x = Math.abs(c.dot(right)), y = Math.abs(c.dot(up));
+      need = Math.max(need, z + x / tanH, z + y / tanV);
+    }
+    return need;
+  }
+
   _placeCamera() {
     this.camera.position.copy(this.camDir).multiplyScalar(this.camDist);
     this.camera.lookAt(0, 0, 0);
@@ -318,7 +336,13 @@ export class ArtifactViewer {
       }
       // 확대·축소는 부드럽게 따라감
       this.shownZoom += (this.zoom - this.shownZoom) * (1 - Math.pow(0.8, dt / 16.7));
-      this.camDist = this._zoomToDist(this.shownZoom);
+      // 내부 모드: 유물 전체가 화면에 들어오는 거리보다 가까이 가지 않음
+      //  → 그 뒤로는 손가락을 더 벌려도 크기는 그대로, 단면만 깊어짐
+      let want = this._zoomToDist(this.shownZoom);
+      this._innerFit = this._innerFit ?? 0;
+      this._innerFit += ((this.mode === 'inner' ? 1 : 0) - this._innerFit) * (1 - Math.pow(0.85, dt / 16.7));
+      if (this._innerFit > 0.001) want = Math.max(want, lerp(want, this._fitDist(), this._innerFit));
+      this.camDist = want;
       this._placeCamera();
       // 외부 ↔ 내부 전환 애니메이션
       const target = this.mode === 'inner' ? 1 : 0;
