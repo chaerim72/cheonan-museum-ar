@@ -332,13 +332,24 @@ export class ArtifactViewer {
   _checkTarget(toCam) {
     let near = false;
     if (this.target && this.mode === 'inner' && this.cut > 0.95 && !this._anim) {
-      // 단면 모양이 목표와 얼마나 비슷한지 (1초에 약 6번 계산)
-      const t = performance.now();
-      if (!this._simAt || t - this._simAt > 160) {
-        this._simAt = t;
-        this.similarity = this._shapeSimilarity();
+      if (this.target.compare === 'axis') {
+        // 둥근 유물: 중심축이 자르는 면 안에 있고(= 옆에서 봄) 한가운데 깊이면 정답
+        const axis = new THREE.Vector3(...this.target.axis).applyQuaternion(this.model.quaternion).normalize();
+        const tilt = Math.abs(90 - THREE.MathUtils.radToDeg(axis.angleTo(SLICE_DIR)));   // 0이면 축이 면 안에 있음
+        const dd = Math.abs(this.depth - this.target.depth);
+        const a = Math.max(0, 1 - tilt / (this.target.angleTolerance * 3));
+        const d = Math.max(0, 1 - dd / (this.target.depthTolerance * 3));
+        this.similarity = a * d;                 // ?debug 표시용 점수
+        near = tilt < this.target.angleTolerance && dd < this.target.depthTolerance;
+      } else {
+        // 단면 모양이 목표와 얼마나 비슷한지 (1초에 약 6번 계산)
+        const t = performance.now();
+        if (!this._simAt || t - this._simAt > 160) {
+          this._simAt = t;
+          this.similarity = this._shapeSimilarity();
+        }
+        near = this.similarity >= this.target.similarity;
       }
-      near = this.similarity >= this.target.similarity;
     } else this.similarity = 0;
     const now = performance.now();
     if (near) this._nearSince = this._nearSince || now; else this._nearSince = 0;
@@ -431,7 +442,8 @@ export class ArtifactViewer {
   }
 
   // 2D 단면(선분들)을 N×N 격자에 채워 그림 (짝수-홀수 규칙). angle 만큼 돌리고, mirror면 좌우 반전
-  _rasterize(pts, angle, mirror, N = SHAPE_GRID) {
+  // fill: 'evenodd' = 잘린 면 그대로 / 'silhouette' = 줄마다 가장 왼쪽~오른쪽을 채움(속이 빈 유물용 바깥 윤곽)
+  _rasterize(pts, angle, mirror, fill = 'evenodd', N = SHAPE_GRID) {
     const mask = new Uint8Array(N * N);
     const c = Math.cos(angle), sn = Math.sin(angle), mx = mirror ? -1 : 1;
     const m = pts.length / 2, X = new Float32Array(m), Y = new Float32Array(m);
@@ -449,6 +461,7 @@ export class ArtifactViewer {
         xs.push(X[i] + (yy - y0) / (y1 - y0) * (X[i + 1] - X[i]));
       }
       xs.sort((a, b) => a - b);
+      if (fill === 'silhouette' && xs.length >= 2) { xs.splice(1, xs.length - 2); }
       for (let k = 0; k + 1 < xs.length; k += 2) {
         const from = Math.max(0, Math.ceil(xs[k] - 0.5)), to = Math.min(N - 1, Math.floor(xs[k + 1] - 0.5));
         for (let col = from; col <= to; col++) mask[row * N + col] = 1;
@@ -466,7 +479,7 @@ export class ArtifactViewer {
     let best = 0;
     for (const mirror of [false, true]) {
       for (let deg = 0; deg < 360; deg += 5) {
-        const M = this._rasterize(pts, deg * Math.PI / 180, mirror);
+        const M = this._rasterize(pts, deg * Math.PI / 180, mirror, this.target.compare);
         let inter = 0, uni = 0;
         for (let i = 0; i < M.length; i++) { const a = M[i], b = T[i]; inter += a & b; uni += a | b; }
         if (uni) best = Math.max(best, inter / uni);
@@ -492,7 +505,8 @@ export class ArtifactViewer {
     const buf = new Float32Array(600000);
     const count = this._slice(plane, buf);
     const pts = this._toShape(buf, count, plane);
-    this._targetMask = pts ? this._rasterize(pts, 0, false) : null;
+    this._targetMask = pts ? this._rasterize(pts, 0, false, this.target.compare) : null;
+
   }
 
   _resizeLines() {

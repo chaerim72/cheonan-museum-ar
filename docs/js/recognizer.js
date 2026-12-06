@@ -49,7 +49,8 @@ export class Recognizer {
     await this.ready;
     if (this.demo) {
       await sleep(1300);
-      return { label: labels[0], prob: 1, scores: { [labels[0]]: 1 } };
+      const label = this.demoLabel && labels.includes(this.demoLabel) ? this.demoLabel : labels[0];
+      return { label, prob: 1, scores: { [label]: 1 } };
     }
     const sums = {};
     for (let i = 0; i < RECOGNITION.samples; i++) {

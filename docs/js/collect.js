@@ -5,7 +5,7 @@
 //  - [다운로드]를 누르면 클래스별 폴더로 묶인 zip 파일이 저장됨 → Teachable Machine에 업로드
 //    (폴더 이름: 유물 id(예: galgibi), 없음 = none)
 // ─────────────────────────────────────────────
-import { ARTIFACTS } from './config.js';
+import { READY_ARTIFACTS as ARTIFACTS } from './config.js';
 
 const JSZIP = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
 const SIZE = 224;          // Teachable Machine 이미지 모델 입력 크기

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────
 //  화면 흐름: 인트로 → 스캔 → 찾았다! 팝업 → 3D 보기
 // ─────────────────────────────────────────────
-import { ARTIFACTS, RECOGNITION } from './config.js';
+import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION } from './config.js';
 import { Recognizer } from './recognizer.js';
 import { BandiScan } from './bandi-scan.js';
 
@@ -99,6 +99,7 @@ $('btnStart').addEventListener('click', async () => {
     }
   }
   if (!recognizer) recognizer = new Recognizer();
+  recognizer.demoLabel = demoLabel;
   startedAt = performance.now();
   scanCount = 0;
   resetScanUI();
@@ -128,7 +129,7 @@ $('btnScan').addEventListener('click', async () => {
   try {
     // 안전장치: 인식이 10초 넘게 걸리면 실패로 처리 (무한 로딩 방지)
     result = await Promise.race([
-      recognizer.scan(video, ARTIFACTS.map(a => a.classLabel)),
+      recognizer.scan(video, READY_ARTIFACTS.map(a => a.classLabel)),
       new Promise(res => setTimeout(() => res({ label: null, timeout: true }), 10000)),
     ]);
   } catch (e) {
@@ -245,7 +246,8 @@ if (new URLSearchParams(location.search).has('debug')) {
   document.body.appendChild(d);
   setInterval(() => {
     if (!viewer?.target) { d.textContent = ''; return; }
-    d.textContent = `유사도 ${Math.round((viewer.similarity || 0) * 100)}% / 기준 ${Math.round(viewer.target.similarity * 100)}%`;
+    const goal = viewer.target.similarity ? ` / 기준 ${Math.round(viewer.target.similarity * 100)}%` : (viewer.matched ? ' · 정답' : '');
+    d.textContent = `유사도 ${Math.round((viewer.similarity || 0) * 100)}%${goal}`;
   }, 200);
 }
 
@@ -292,6 +294,25 @@ function goHome() {
   show('intro');
 }
 $('btnHome').addEventListener('click', goHome);
+
+// ── ?demo: 실물 없이 유물을 골라 체험해 볼 수 있는 선택 버튼 ──
+const DEMO = new URLSearchParams(location.search).has('demo');
+if (DEMO) {
+  const pick = document.createElement('div');
+  pick.className = 'demo-pick';
+  pick.innerHTML = '<small>데모 · 스캔할 유물 선택</small><div class="demo-chips">' +
+    ARTIFACTS.map((a, i) => `<button data-label="${a.classLabel}" ${a.ready === false ? 'disabled' : ''} class="${i === 0 ? 'on' : ''}">${a.name}${a.ready === false ? '<i>준비 중</i>' : ''}</button>`).join('') +
+    '</div>';
+  $('scrScan').appendChild(pick);
+  pick.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    pick.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    if (recognizer) recognizer.demoLabel = b.dataset.label;
+    demoLabel = b.dataset.label;
+  });
+}
+let demoLabel = READY_ARTIFACTS[0].classLabel;
 
 // ?collect: 인식 모델 학습용 사진 수집 모드
 if (new URLSearchParams(location.search).has('collect')) {

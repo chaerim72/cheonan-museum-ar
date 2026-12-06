@@ -38,7 +38,42 @@ export const ARTIFACTS = [
     // 인식 성공 팝업 문구
     foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
   },
+  {
+    id: 'jar',
+    name: '항아리',                   // ※ 정확한 유물 이름으로 바꿔 주세요
+    room: '선사·고대실',
+    classLabel: '항아리',             // 인식 모델에 '항아리' 클래스를 추가할 때 같은 이름으로
+    model: 'models/jar.glb',
+    rotation: [-90, 0, 0],
+    surfaceColor: '#9a7058',          // 토기 느낌의 갈색
+    sectionColor: '#2a2018',
+    introCaption: '선사·고대실 어딘가에 있어요!',
+    introHint: '흙으로 빚은 유물을 찾아보세요!',
+    target: {
+      icon: 'img/target-jar.svg',
+      rotation: [0, 0, 0],              // 정면 (둥근 항아리라 어느 쪽이든 같은 모양)
+      depth: 0.5,                        // 한가운데를 세로로 자른 모습
+      // 둥근 유물은 모양 비교 대신 '중심축이 자르는 면 안에 있는지'로 판정
+      compare: 'axis',
+      axis: [0, 1, 0],                   // 항아리의 세로 중심축
+      angleTolerance: 12,                // 축 기울기 허용 오차 (도) – 작을수록 어려움
+      depthTolerance: 0.08,              // 깊이 허용 오차 – 작을수록 어려움
+      title: '항아리의 <em>숨은 단면</em>을<br>찾았어요!',
+      text: '가운데를 세로로 자른 항아리의 속 모습이에요.<br>얇은 벽으로 빚어진 형태를 확인해 보세요.',
+    },
+    foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
+  },
+  {
+    id: 'joseon',
+    name: '조선 유물',
+    room: '조선실',
+    classLabel: '조선유물',
+    ready: false,                      // 3D 파일이 오면 지우고 아래 값들을 채워 주세요
+  },
 ];
+
+// 3D 모델까지 준비된 유물만
+export const READY_ARTIFACTS = ARTIFACTS.filter(a => a.ready !== false);
 
 // 인식 설정
 export const RECOGNITION = {

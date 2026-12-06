@@ -278,6 +278,22 @@ body.matched .target img { filter: brightness(0) invert(1); }
 .match-title em { color: var(--t60); }
 .btn-primary.small { width: 82%; height: 50px; margin: 0 0 10px; box-shadow: none; }
 
+/* ── 데모 모드 유물 선택 (?demo) ── */
+.demo-pick {
+  position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-b) + 138px); z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.demo-pick small { font-size: 11px; color: rgba(255,255,255,.6); }
+.demo-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.demo-chips button {
+  height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: rgba(20,15,11,.7); border: 1px solid rgba(255,255,255,.3); color: #fff;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.demo-chips button.on { background: var(--t60); border-color: var(--t60); }
+.demo-chips button:disabled { opacity: .45; }
+.demo-chips button i { font-style: normal; font-size: 10px; font-weight: 500; opacity: .8; }
+
 /* ── 사진 수집 모드 (?collect) ── */
 .collect { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
 .collect > * { pointer-events: auto; }
