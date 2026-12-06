@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────
 import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION, INTRO } from './config.js';
 import { Recognizer } from './recognizer.js';
-import { BandiScan } from './bandi-scan.js';
+import { YeoulScan } from './yeoul-scan.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEW_HINT = document.getElementById('viewToast').innerHTML;
@@ -35,10 +35,10 @@ $('introRoom').textContent = INTRO.chip;
 $('introHint').textContent = INTRO.hint;
 
 let missToastTimer;
-const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.getElementById('frame'), {
-  // 오래 기다리면 반디가 스캔 버튼 위에서 통통 – 첫 '통!'에 안내 문구
+const yeoul = new YeoulScan(document.getElementById('yeoulCanvas'), document.getElementById('frame'), {
+  // 오래 기다리면 여울이 스캔 버튼 위에서 통통 – 첫 '통!'에 안내 문구
   onNudge: () => { if (!$('btnScan').disabled) showGuide('nudge'); },
-  // 못 찾았을 때 반디가 축 늘어지는 순간에 안내 문구
+  // 못 찾았을 때 여울이 축 늘어지는 순간에 안내 문구
   onMiss: () => {
     const toast = $('scanToast');
     toast.textContent = '음… 잘 안 보여요. 유물을 네모 칸 안에 가득 담아 주세요.';
@@ -49,11 +49,11 @@ const bandi = new BandiScan(document.getElementById('bandiCanvas'), document.get
   },
 });
 
-window.__bandi = bandi; // 디버그용
+window.__yeoul = yeoul; // 디버그용
 
 function show(name) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
-  if (name === 'scan') bandi.start(); else bandi.stop();
+  if (name === 'scan') yeoul.start(); else yeoul.stop();
   document.body.className = 'mode-' + name;
   const step = { intro: -1, scan: 1, view: 2 }[name];
   [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
@@ -122,7 +122,7 @@ $('btnScan').addEventListener('click', async () => {
   clearTimeout(missToastTimer);
   hideGuide();
   frame.classList.add('scanning');
-  bandi.scan();                 // 반디가 유물 주위를 한 바퀴
+  yeoul.scan();                 // 여울이 유물 주위를 한 바퀴
   scanCount++;
   let result;
   try {
@@ -142,8 +142,8 @@ $('btnScan').addEventListener('click', async () => {
     showDebug(`${txt} (기준 ${Math.round(RECOGNITION.threshold * 100)}%)`);
   }
 
-  // 반디가 한 바퀴를 마치고 착지(찾음) 또는 깜박임(못 찾음)까지 기다림
-  await bandi.finish(!!result.label);
+  // 여울이 한 바퀴를 마치고 착지(찾음) 또는 깜박임(못 찾음)까지 기다림
+  await yeoul.finish(!!result.label);
   frame.classList.remove('scanning');
 
   if (result.label) {
@@ -152,14 +152,14 @@ $('btnScan').addEventListener('click', async () => {
     navigator.vibrate?.(60);
     setTimeout(openFoundPopup, 1300);
   } else {
-    btn.disabled = false;   // 안내 문구는 반디가 늘어질 때 이미 나옴 (onMiss)
+    btn.disabled = false;   // 안내 문구는 여울이 늘어질 때 이미 나옴 (onMiss)
   }
 });
 
-// ── 반디 안내 카드 ──
+// ── 여울 안내 카드 ──
 const GUIDE = {
-  first: ['반디 안내', '유물을 찾았나요?', '유물을 화면 가운데 두고 스캔하세요.'],
-  nudge: ['반디 안내', '스캔해 볼까요?', '유물을 네모 칸에 맞추고 아래 버튼을 눌러 보세요.'],
+  first: ['여울 안내', '유물을 찾았나요?', '유물을 화면 가운데 두고 스캔하세요.'],
+  nudge: ['여울 안내', '스캔해 볼까요?', '유물을 네모 칸에 맞추고 아래 버튼을 눌러 보세요.'],
 };
 let guideTimer;
 function showGuide(kind) {
@@ -197,6 +197,10 @@ $('btnView').addEventListener('click', async () => {
   $('viewToast').classList.add('show');
   try {
     const v = await getViewer();
+    // 이전 유물·내부 모드가 남아 보이지 않도록 먼저 비우고 외부 모드로
+    v.clear();
+    setMode('outer', { silent: true });
+    $('target').hidden = true;
     await v.load(current);
     v.reset(true);
     v.setTarget(current.target);

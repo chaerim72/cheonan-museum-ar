@@ -23,7 +23,9 @@ export const ARTIFACTS = [
     // 모델 방향 보정 (도 단위, x·y·z 축 회전). 누워 있거나 뒤를 보고 있으면 여기서 고칩니다.
     rotation: [-90, 0, 0],
     // 3D 모델 표면 색 (STL에는 색 정보가 없어서 여기서 정합니다)
-    surfaceColor: '#8a8378',
+    surfaceColor: '#8d8579',
+    // 질감: 'stone' = 돌 (얼룩·알갱이·패인 곳 그늘), 'clay' = 토기 (흙 결·그을린 얼룩)
+    finish: 'stone',
     // 단면(잘린 면) 색 – 어두운 단색
     sectionColor: '#2a2420',
     // 단면 찾기 게임: 이 방향·깊이로 자른 단면을 찾으면 성공
@@ -49,7 +51,8 @@ export const ARTIFACTS = [
     classLabel: '항아리',             // 인식 모델에 '항아리' 클래스를 추가할 때 같은 이름으로
     model: 'models/jar.glb',
     rotation: [-90, 0, 0],
-    surfaceColor: '#9a7058',          // 토기 느낌의 갈색
+    surfaceColor: '#a86b4c',          // 토기 느낌의 붉은 갈색
+    finish: 'clay',
     sectionColor: '#2a2018',
     target: {
       icon: 'img/target-jar.svg',
@@ -66,11 +69,28 @@ export const ARTIFACTS = [
     foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
   },
   {
-    id: 'joseon',
-    name: '조선 유물',
+    id: 'dwiju',
+    name: '뒤주',
     room: '조선실',
-    classLabel: '조선유물',
-    ready: false,                      // 3D 파일이 오면 지우고 아래 값들을 채워 주세요
+    classLabel: '뒤주',
+    model: 'models/dwiju.glb',
+    texture: true,                     // GLB 안의 나무 텍스처를 그대로 사용
+    proxy: 'models/dwiju-proxy.glb',   // 단면 테두리 계산용 가벼운 모델 (화면에는 안 보임)
+    rotation: [0, 0, 0],
+    sectionColor: '#1f1610',
+    target: {
+      icon: 'img/target-dwiju.svg',
+      rotation: [0, 45, 0],              // 모서리 쪽(45°)에서 본 모습 – 다리 단면과 안쪽 모서리가 보임
+      depth: 0.5,                        // 한가운데
+      // 상자는 네 모서리 어느 쪽에서 봐도 같은 모양 → 네 방향 모두 정답
+      compare: 'pose',
+      yaws: [45, 135, 225, 315],
+      angleTolerance: 12,                // 방향 허용 오차 (도)
+      depthTolerance: 0.08,              // 깊이 허용 오차
+      title: '뒤주의 <em>숨은 단면</em>을<br>찾았어요!',
+      text: '모서리 쪽에서 자른 뒤주의 속 모습이에요.<br>튼튼한 다리와 곡식을 담던<br>빈 공간을 확인해 보세요.',
+    },
+    foundText: '하지만 미션은 끝나지 않았어요.<br>이 <em>유물의 몸 속</em>을 직접 들여다봐요.',
   },
 ];
 

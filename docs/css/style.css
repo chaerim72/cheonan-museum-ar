@@ -16,6 +16,7 @@ html, body {
   font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none; -webkit-user-select: none; touch-action: none;
+  word-break: keep-all;   /* 한글이 단어 중간에서 줄바꿈되지 않도록 */
   overscroll-behavior: none;
 }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
@@ -61,14 +62,14 @@ body.mode-intro .steps { visibility: hidden; }
 
 .screen { position: fixed; inset: 0; z-index: 10; }
 
-/* ── 반디 (빛나는 점) ── */
-.bandi {
+/* ── 여울 (빛나는 점) ── */
+.yeoul {
   position: absolute; width: 18px; height: 18px; border-radius: 50%;
   background: radial-gradient(circle, #fff 0 35%, #ffd2b4 55%, rgba(255,141,80,0) 72%);
   box-shadow: 0 0 18px 8px rgba(240,102,0,.55), 0 0 60px 22px rgba(240,102,0,.25);
-  animation: bandi-breathe 2.4s ease-in-out infinite;
+  animation: yeoul-breathe 2.4s ease-in-out infinite;
 }
-@keyframes bandi-breathe {
+@keyframes yeoul-breathe {
   0%,100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(1.25); opacity: .85; }
 }
@@ -83,7 +84,7 @@ body.mode-intro .steps { visibility: hidden; }
     linear-gradient(#15110d, #0b0907);
 }
 .intro-arc { position: absolute; inset: 0; width: 100%; height: 100%; }
-.intro-bandi { left: 68%; top: 41%; }
+.intro-yeoul { left: 68%; top: 41%; }
 .intro-text { position: absolute; left: 16px; top: calc(var(--safe-t) + 120px); }
 .caption { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.85); }
 .intro-text h1 { margin: 0; font-size: 28px; line-height: 38px; font-weight: 700; letter-spacing: -.02em; }
@@ -116,9 +117,9 @@ body.mode-intro .steps { visibility: hidden; }
 .guide-card strong { font-size: 16px; font-weight: 600; }
 .guide-card span { font-size: 14px; color: rgba(255,255,255,.85); }
 
-/* 반디 궤도 연출 (스캔 화면) */
-.bandi-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-/* 겹침 순서: 네모 칸(1) < 반디(2) < 안내·버튼(3) */
+/* 여울 궤도 연출 (스캔 화면) */
+.yeoul-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+/* 겹침 순서: 네모 칸(1) < 여울(2) < 안내·버튼(3) */
 #scrScan .frame { z-index: 1; }
 #scrScan .guide-card, #scrScan .toast, #scrScan .btn-scan { z-index: 3; }
 
@@ -170,14 +171,14 @@ body.mode-intro .steps { visibility: hidden; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 #scanToast { top: auto; bottom: calc(var(--safe-b) + 150px); }
-/* 어두운 안내 상자 (반디 안내 카드와 같은 스타일) */
+/* 어두운 안내 상자 (여울 안내 카드와 같은 스타일) */
 .toast.dark {
   border-radius: 16px; padding: 14px 20px;
   background: rgba(20,15,11,.75); border: 1px solid rgba(255,255,255,.28);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   font-size: 15px; font-weight: 500;
 }
-/* 반디 안내 카드: 나타났다 사라짐 */
+/* 여울 안내 카드: 나타났다 사라짐 */
 .guide-card { opacity: 0; transform: translateY(-6px); transition: opacity .4s ease, transform .4s ease; pointer-events: none; }
 .guide-card.show { opacity: 1; transform: none; }
 

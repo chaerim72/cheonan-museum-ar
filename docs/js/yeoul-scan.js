@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────
-//  스캔 화면의 반디 연출
+//  스캔 화면의 여울 연출
 //  대기  : 네모 칸 바깥 오른쪽 위에서 둥둥 → 시간이 지나면 왼쪽 아래로 이동해 둥둥
 //          → 더 오래 기다리면 스캔 버튼 위에서 드리블하듯 통통 두 번 (첫 '통!'에 onNudge 호출)
 //  스캔  : 유물(네모 칸) 주위를 한 바퀴 돌고 네모 칸 안쪽 위에 멈춤
@@ -22,14 +22,14 @@ const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
-export class BandiScan {
+export class YeoulScan {
   constructor(canvas, frameEl, { onNudge, onBounce, onMiss } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.frameEl = frameEl;
     this.onNudge = onNudge || (() => {});
     this.onBounce = onBounce || (() => {});
-    this.onMiss = onMiss || (() => {});   // 못 찾았을 때 반디가 축 늘어지기 시작하는 순간
+    this.onMiss = onMiss || (() => {});   // 못 찾았을 때 여울이 축 늘어지기 시작하는 순간
     this.pos = null;        // 계산된 목표 위치
     this.shown = null;      // 실제로 그려지는 위치 (목표를 부드럽게 따라감 → 끊김 없음)
     this.light = 1;
@@ -298,12 +298,12 @@ export class BandiScan {
     }
     this.scale += (scale - this.scale) * (1 - Math.exp(-20 * dt));
     const P = this.shown;
-    // 꼬리: 반디가 '실제로' 지나간 자리를 기록 (스캔 중에만) → 반디와 항상 붙어 있음
+    // 꼬리: 여울이 '실제로' 지나간 자리를 기록 (스캔 중에만) → 여울과 항상 붙어 있음
     this.history = this.history || [];
     if (this.mode === 'scan' && this.orbitAlpha > 0.05) this.history.push({ x: P.x, y: P.y, t: now });
     while (this.history.length && now - this.history[0].t > 380) this.history.shift();
 
-    // 반디가 지나간 자리만 잠깐 남는 궤적 (꼬리로 갈수록 가늘고 흐려짐)
+    // 여울이 지나간 자리만 잠깐 남는 궤적 (꼬리로 갈수록 가늘고 흐려짐)
     const H = this.history;
     if (H.length > 1) {
       ctx.lineCap = 'round';
@@ -317,7 +317,7 @@ export class BandiScan {
       }
     }
 
-    // 반디
+    // 여울
     const L = this.light;
     // 찌그러짐·늘어남도 부드럽게 (아주 빠르게 따라감)
     this.sx = (this.sx ?? 1) + (this.squash.sx - (this.sx ?? 1)) * (1 - Math.exp(-40 * dt));

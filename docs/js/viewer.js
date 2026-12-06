@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -86,44 +86,62 @@ export class ArtifactViewer {
 
   // ── 모델 불러오기 ──
   async load(artifact) {
-    let geometry;
+    let geometry, material = null, proxy = null;
     try {
-      geometry = await loadGeometry(artifact.model);
+      ({ geometry, material } = await loadGeometry(artifact.model, { keepTexture: !!artifact.texture }));
+      // 단면 테두리 계산용 가벼운 모델 (있으면)
+      if (artifact.proxy) proxy = (await loadGeometry(artifact.proxy)).geometry;
     } catch (e) {
       console.warn('[viewer] 모델 파일을 불러오지 못해 임시 비석 모양을 사용합니다:', e.message);
       geometry = makePlaceholderStele();
-      artifact = { ...artifact, rotation: null };
+      artifact = { ...artifact, rotation: null, texture: false, finish: null };
     }
-    this._setGeometry(geometry, artifact);
+    this._setGeometry(geometry, artifact, material, proxy);
   }
 
-  _setGeometry(geometry, artifact) {
+  _setGeometry(geometry, artifact, texMaterial = null, proxy = null) {
+    const geos = proxy ? [geometry, proxy] : [geometry];
     // 방향 보정
     if (artifact.rotation) {
       const [rx, ry, rz] = artifact.rotation.map(THREE.MathUtils.degToRad);
-      geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz));
+      geos.forEach(g => g.applyMatrix4(m));
     }
-    // 크기 정규화: 가장 긴 변 = 1, 중심 = 원점
+    // 크기 정규화: 가장 긴 변 = 1, 중심 = 원점 (보여주는 모델 기준으로 계산하고, 단면 계산용 모델도 똑같이)
     geometry.computeBoundingBox();
     const box = geometry.boundingBox;
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const s = 1 / Math.max(size.x, size.y, size.z);
-    geometry.translate(-center.x, -center.y, -center.z);
-    geometry.scale(s, s, s);
-    if (!geometry.attributes.normal) geometry.computeVertexNormals();
+    geos.forEach(g => { g.translate(-center.x, -center.y, -center.z); g.scale(s, s, s); });
+    if (!geometry.attributes.normal) {
+      // 텍스처 모델(뒤주)은 상자 모서리가 뭉개지지 않도록 각진 곳(30° 이상)은 끊어서 음영 계산
+      if (texMaterial) geometry = toCreasedNormals(geometry, THREE.MathUtils.degToRad(30));
+      else geometry.computeVertexNormals();
+    }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     this.bbox = geometry.boundingBox.clone();
-    this.positions = geometry.attributes.position;
-    this.index = geometry.index;
+    const sliceGeo = proxy || geometry;
+    this.positions = sliceGeo.attributes.position;
+    this.index = sliceGeo.index;
 
     const clip = [this.plane];
-    // 겉면
-    const outer = new THREE.MeshStandardMaterial({
-      color: artifact.surfaceColor, roughness: 0.88, metalness: 0.02,
-      side: THREE.FrontSide, clippingPlanes: clip,
-    });
+    // 겉면: 텍스처가 있는 모델은 원래 재질 그대로, 없는 모델은 돌·토기 질감을 칠해서
+    let outer;
+    if (texMaterial) {
+      outer = texMaterial.clone();
+      outer.side = THREE.FrontSide;
+      outer.clippingPlanes = clip;
+    } else {
+      if (artifact.finish) bakeFinish(geometry, artifact.finish, artifact.surfaceColor);
+      outer = new THREE.MeshStandardMaterial({
+        color: artifact.finish ? 0xffffff : artifact.surfaceColor,
+        vertexColors: !!artifact.finish,
+        roughness: artifact.finish === 'clay' ? 0.82 : 0.92, metalness: 0.0,
+        side: THREE.FrontSide, clippingPlanes: clip,
+      });
+    }
     // 속면 → 잘렸을 때 틈으로 보이는 부분을 어두운 단색으로 칠함 = 단면처럼 보임
     const inner = new THREE.MeshBasicMaterial({
       color: artifact.sectionColor, side: THREE.BackSide, clippingPlanes: clip,
@@ -160,6 +178,20 @@ export class ArtifactViewer {
     this.minDist = geometry.boundingSphere.radius * 1.02;
     this.reset(true);
     this._resizeLines();
+  }
+
+  // ── 지금 보여주는 유물 치우기 (다른 유물을 불러오기 전에) ──
+  clear() {
+    if (this.model) {
+      this.scene.remove(this.model);
+      this.model.traverse(o => { if (o.isMesh) { o.geometry.dispose?.(); } });
+      this.model = null;
+    }
+    this.mode = 'outer';
+    this.cut = 0;
+    this.matched = false;
+    this.matchGlow = 0;
+    this.target = null;
   }
 
   // ── 외부 / 내부 보기 ──
@@ -332,7 +364,24 @@ export class ArtifactViewer {
   _checkTarget(toCam) {
     let near = false;
     if (this.target && this.mode === 'inner' && this.cut > 0.95 && !this._anim) {
-      if (this.target.compare === 'axis') {
+      if (this.target.compare === 'pose') {
+        // 방향 + 깊이로 판정: 유물 기준 '보는 방향'이 목표 방향(또는 대칭 방향)과 가까우면 정답
+        //  화면 속 기울기(돌려 보기)는 상관없음
+        const cur = SLICE_DIR.clone().applyQuaternion(this.model.quaternion.clone().invert());
+        let best = 180;
+        for (const yaw of this.target.yaws) {
+          const [rx, , rz] = this.target.rotation;
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+            THREE.MathUtils.degToRad(rx), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(rz)));
+          const want = SLICE_DIR.clone().applyQuaternion(q.invert());
+          best = Math.min(best, THREE.MathUtils.radToDeg(cur.angleTo(want)));
+        }
+        const dd = Math.abs(this.depth - this.target.depth);
+        const a = Math.max(0, 1 - best / (this.target.angleTolerance * 3));
+        const d = Math.max(0, 1 - dd / (this.target.depthTolerance * 3));
+        this.similarity = a * d;
+        near = best < this.target.angleTolerance && dd < this.target.depthTolerance;
+      } else if (this.target.compare === 'axis') {
         // 둥근 유물: 중심축이 자르는 면 안에 있고(= 옆에서 봄) 한가운데 깊이면 정답
         const axis = new THREE.Vector3(...this.target.axis).applyQuaternion(this.model.quaternion).normalize();
         const tilt = Math.abs(90 - THREE.MathUtils.radToDeg(axis.angleTo(SLICE_DIR)));   // 0이면 축이 면 안에 있음
@@ -528,25 +577,98 @@ export class ArtifactViewer {
 }
 
 // ── 파일 형식별 불러오기 (.glb / .gltf / .stl) ──
-async function loadGeometry(url) {
+async function loadGeometry(url, { keepTexture = false } = {}) {
   const ext = url.split('?')[0].split('.').pop().toLowerCase();
   if (ext === 'stl') {
     const geo = await new STLLoader().loadAsync(url);
-    return mergeVertices(geo);
+    return { geometry: mergeVertices(geo), material: null };
   }
   const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
   const geos = [];
+  let material = null;
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(o => {
     if (o.isMesh) {
       const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
-      geos.push(g.index ? g : mergeVertices(g));
+      // 텍스처를 쓰면 uv(텍스처 좌표)도 남김
+      const keep = keepTexture ? ['position', 'normal', 'uv'] : ['position', 'normal'];
+      for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+      geos.push(g.index || keepTexture ? g : mergeVertices(g));
+      if (keepTexture && !material) material = Array.isArray(o.material) ? o.material[0] : o.material;
     }
   });
   if (!geos.length) throw new Error('메시가 없습니다');
-  return geos.length === 1 ? geos[0] : mergeGeometries(geos);
+  return { geometry: geos.length === 1 ? geos[0] : mergeGeometries(geos), material };
+}
+
+// ── 돌·토기 질감 칠하기 (STL처럼 색 정보가 없는 모델용) ──
+//  - 패인 곳(조각, 틈)은 어둡게 → 입체감
+//  - 표면에 자연스러운 얼룩과 알갱이
+function bakeFinish(geometry, finish, baseHex) {
+  geometry.computeVertexNormals();
+  const pos = geometry.attributes.position.array, nor = geometry.attributes.normal.array;
+  const n = pos.length / 3, idx = geometry.index ? geometry.index.array : null;
+  // 이웃 꼭짓점 평균으로 오목함 계산
+  const sum = new Float32Array(n * 3), cnt = new Uint16Array(n), edge = new Float32Array(n);
+  const tri = idx ? idx.length / 3 : n / 3;
+  for (let t = 0; t < tri; t++) {
+    const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+      for (const [u, v] of [[p, q], [q, p]]) {
+        sum[u * 3] += pos[v * 3]; sum[u * 3 + 1] += pos[v * 3 + 1]; sum[u * 3 + 2] += pos[v * 3 + 2]; cnt[u]++;
+        edge[u] += Math.hypot(pos[u * 3] - pos[v * 3], pos[u * 3 + 1] - pos[v * 3 + 1], pos[u * 3 + 2] - pos[v * 3 + 2]);
+      }
+    }
+  }
+  const cav = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!cnt[i]) continue;
+    const lx = sum[i * 3] / cnt[i] - pos[i * 3], ly = sum[i * 3 + 1] / cnt[i] - pos[i * 3 + 1], lz = sum[i * 3 + 2] / cnt[i] - pos[i * 3 + 2];
+    const e = edge[i] / cnt[i] || 1e-6;
+    cav[i] = (lx * nor[i * 3] + ly * nor[i * 3 + 1] + lz * nor[i * 3 + 2]) / e;   // + 오목 / - 볼록
+  }
+  const base = new THREE.Color(baseHex), dark = finish === 'clay' ? new THREE.Color('#3a2a22') : new THREE.Color('#4a453f');
+  const colors = new Float32Array(n * 3), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    const k = THREE.MathUtils.clamp(cav[i] * 3.2, -1, 1);
+    c.copy(base);
+    if (finish === 'stone') {
+      c.multiplyScalar(0.86 + 0.24 * fbm(x * 7, y * 7, z * 7));            // 큰 얼룩
+      const g = hash3(Math.floor(x * 260), Math.floor(y * 260), Math.floor(z * 260));
+      if (g > 0.86) c.multiplyScalar(0.62);                                 // 검은 알갱이
+      else if (g < 0.06) c.multiplyScalar(1.18);                            // 밝은 알갱이
+      c.lerp(dark, Math.max(0, k) * 0.55);                                  // 패인 곳 어둡게
+      c.multiplyScalar(1 + Math.max(0, -k) * 0.12);                         // 튀어나온 곳 살짝 밝게
+    } else {
+      const burn = THREE.MathUtils.smoothstep(fbm(x * 2.6 + 3.1, y * 2.6, z * 2.6), 0.55, 0.8);
+      c.lerp(dark, burn * 0.7);                                             // 불에 그을린 검은 얼룩(흑반)
+      c.multiplyScalar(0.93 + 0.12 * fbm(x * 30, y * 30, z * 30));          // 고운 흙 결
+      c.lerp(dark, Math.max(0, k) * 0.45);
+    }
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+function hash3(x, y, z) {
+  const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return h - Math.floor(h);
+}
+function noise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const L = (a, b, t) => a + (b - a) * t;
+  const h = (i, j, k) => hash3(xi + i, yi + j, zi + k);
+  return L(L(L(h(0, 0, 0), h(1, 0, 0), u), L(h(0, 1, 0), h(1, 1, 0), u), v),
+           L(L(h(0, 0, 1), h(1, 0, 1), u), L(h(0, 1, 1), h(1, 1, 1), u), v), w);
+}
+function fbm(x, y, z) {
+  let s = 0, a = 0.5, f = 1;
+  for (let o = 0; o < 4; o++) { s += a * noise3(x * f, y * f, z * f); a *= 0.5; f *= 2.03; }
+  return s / 0.9375;
 }
 
 // ── 임시 모델: 둥근 머리의 작은 비석 + 받침 ──
