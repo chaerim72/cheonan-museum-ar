@@ -246,7 +246,8 @@ export class ArtifactViewer {
   _fitDist() {
     const vfov = THREE.MathUtils.degToRad(this.camera.fov);
     // 여백 비율 (1에 가까울수록 화면을 꽉 채움)
-    const tanV = Math.tan(vfov / 2) * 0.92, tanH = tanV * this.camera.aspect * 1.0 / 0.92;
+    //  1보다 크면 화면 밖으로 살짝 걸침 (유물을 더 크게)
+    const tanV = Math.tan(vfov / 2) * 1.08, tanH = tanV * this.camera.aspect * 1.16 / 1.08;
     const b = this.bbox, c = new THREE.Vector3(), q = this.model.quaternion;
     // 카메라 기준 축 (살짝 위에서 내려다봄)
     const back = this.camDir.clone(), right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3().crossVectors(back, right).negate();

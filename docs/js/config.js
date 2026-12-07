@@ -24,9 +24,9 @@ export const ARTIFACTS = [
     // 모델 방향 보정 (도 단위, x·y·z 축 회전). 누워 있거나 뒤를 보고 있으면 여기서 고칩니다.
     rotation: [-90, 0, 0],
     // 3D 모델 표면 색 (STL에는 색 정보가 없어서 여기서 정합니다)
-    surfaceColor: '#9e9386',          // 실제 사진에 맞춘 밝은 회색 화강암
+    surfaceColor: '#8a8378',
     // 질감: 'stone' = 돌 (얼룩·알갱이·패인 곳 그늘), 'clay' = 토기 (흙 결·그을린 얼룩)
-    finish: 'stone',
+    //  팀 의견으로 갈기비는 질감 없이 단색 (다시 넣으려면 finish: 'stone')
     // 단면(잘린 면) 색 – 어두운 단색
     sectionColor: '#2a2420',
     // 단면 찾기 게임: 이 방향·깊이로 자른 단면을 찾으면 성공
@@ -84,7 +84,7 @@ export const ARTIFACTS = [
     model: 'models/dwiju.glb',
     texture: true,                     // GLB 안의 나무 텍스처를 그대로 사용
     proxy: 'models/dwiju-proxy.glb',   // 단면 테두리 계산용 가벼운 모델 (화면에는 안 보임)
-    rotation: [0, 0, 0],
+    rotation: [0, 180, 0],             // 앞모습이 먼저 보이도록 돌려 놓음
     sectionColor: '#1f1610',
     target: {
       icon: 'img/target-dwiju.svg',

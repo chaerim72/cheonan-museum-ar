@@ -55,7 +55,7 @@ export function renderProgress(justFoundId) {
     const found = progress.has(a.id);
     const label = found ? (a.id === justFoundId ? '방금 찾았어요!' : '발견 완료') : (left === 1 ? '마지막 유물' : '아직 못 찾은 유물');
     return `<div class="mission ${found ? 'found' : ''} ${a.id === justFoundId ? 'just' : ''}">
-      <div class="mission-thumb">${found ? `<img src="${a.photo}" alt="">` : '<i class="mission-lock"></i>'}</div>
+      <div class="mission-thumb">${found ? `<img src="${a.photo}" alt="" ${a.id === 'galgibi' ? 'class="tall"' : ''}>` : '<i class="mission-lock"></i>'}</div>
       <div><small>${label}</small><strong>${a.room.replace('·', '')}</strong></div>
     </div>`;
   }).join('');
@@ -115,13 +115,14 @@ export function fillCard(a) {
 }
 
 const flip = {
-  angle: 0,          // 0 = 앞면, -180 = 뒷면
+  angle: 0,          // 180의 짝수배 = 앞면, 홀수배 = 뒷면 (양쪽 방향 모두 가능)
   set(deg, animate) {
     this.angle = deg;
     const el = $('flipInner');
     el.style.transition = animate ? 'transform .45s cubic-bezier(.2,.8,.3,1)' : 'none';
     el.style.transform = `rotateY(${deg}deg)`;
   },
+  isBack() { return Math.round(this.angle / 180) % 2 !== 0; },
 };
 
 export function setupFlip() {
@@ -129,14 +130,16 @@ export function setupFlip() {
   let startX = 0, startAngle = 0, dragging = false, lastX = 0, lastT = 0, v = 0;
   box.addEventListener('pointerdown', (e) => {
     dragging = true; startX = lastX = e.clientX; lastT = performance.now(); v = 0;
+    // 각도가 너무 커지지 않도록 앞면=0 / 뒷면=180 으로 맞춰 두고 시작
+    flip.set(flip.isBack() ? 180 : 0, false);
     startAngle = flip.angle;
     box.setPointerCapture?.(e.pointerId);
   });
   box.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const dx = e.clientX - startX;
-    // 카드 너비만큼 밀면 반 바퀴(180°)
-    const deg = Math.max(-180, Math.min(0, startAngle + dx / box.clientWidth * 180));
+    // 카드 너비만큼 밀면 반 바퀴(180°) – 왼쪽·오른쪽 어느 방향으로 밀어도 뒤집힘
+    const deg = Math.max(startAngle - 180, Math.min(startAngle + 180, startAngle + dx / box.clientWidth * 180));
     flip.set(deg, false);
     const now = performance.now();
     v = (e.clientX - lastX) / Math.max(1, now - lastT); lastX = e.clientX; lastT = now;
@@ -144,11 +147,13 @@ export function setupFlip() {
   const end = () => {
     if (!dragging) return;
     dragging = false;
-    // 빠르게 튕기면 그 방향으로, 아니면 가까운 면으로
-    let target = flip.angle < -90 ? -180 : 0;
-    if (v < -0.4) target = -180; else if (v > 0.4) target = 0;
+    // 반 이상 밀었거나 빠르게 튕기면 그 방향으로 뒤집고, 아니면 제자리로
+    const moved = flip.angle - startAngle;
+    let target = startAngle;
+    if (moved <= -90 || v < -0.4) target = startAngle - 180;
+    else if (moved >= 90 || v > 0.4) target = startAngle + 180;
     flip.set(target, true);
-    if (target === -180) $('flipHint').classList.add('gone');
+    if (flip.isBack()) $('flipHint').classList.add('gone');
   };
   box.addEventListener('pointerup', end);
   box.addEventListener('pointercancel', end);
