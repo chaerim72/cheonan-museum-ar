@@ -459,3 +459,8 @@ body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { vis
   padding: 16px; border-radius: 14px; background: #690000; border: 1px solid #ff5449;
   font-size: 14px; line-height: 21px;
 }
+.error p { margin: 0; }
+.error strong { display: block; margin-bottom: 4px; font-size: 15px; }
+.error-actions { display: flex; gap: 8px; margin-top: 12px; }
+.error-actions button { flex: 1; height: 42px; border-radius: 999px; font-size: 14px; font-weight: 600; background: #fff; color: #690000; }
+.error-actions #btnReload { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); }

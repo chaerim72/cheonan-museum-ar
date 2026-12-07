@@ -5,8 +5,9 @@
 // ─────────────────────────────────────────────
 import { RECOGNITION } from './config.js';
 
-const TFJS = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js';
-const TMIMAGE = 'https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js';
+// 인식 라이브러리도 저장소 안(vendor)에 포함 – 외부 서버가 느려도 영향 없음
+const TFJS = 'vendor/tf/tf.min.js';
+const TMIMAGE = 'vendor/tm/teachablemachine-image.min.js';
 
 function loadScript(src) {
   return new Promise((res, rej) => {

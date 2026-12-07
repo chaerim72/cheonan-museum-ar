@@ -99,10 +99,15 @@ export class YeoulScan {
 
   // ── 기하 정보: 대기 위치는 네모 칸과 안내 카드·버튼을 피해서 ──
   _geo() {
-    const r = this.frameEl.getBoundingClientRect();
+    const w = innerWidth, h = innerHeight;
+    let r = this.frameEl.getBoundingClientRect();
+    // 안전장치: 네모 칸 크기를 제대로 못 읽으면(디자인 파일이 덜 받아졌을 때 등) 화면 가운데 240px 칸으로 가정
+    if (!(r.width > 120 && r.height > 120 && r.width < w * 1.2)) {
+      const s = Math.min(240, w * 0.62), cx = w / 2, cy = h * 0.48;
+      r = { left: cx - s / 2, right: cx + s / 2, top: cy - s / 2, bottom: cy + s / 2, width: s, height: s };
+    }
     const card = document.getElementById('scanGuide')?.getBoundingClientRect();
     const btn = document.getElementById('btnScan')?.getBoundingClientRect();
-    const w = innerWidth, h = innerHeight;
     const upperY = Math.max(r.top - 60, 70);   // 안내 카드에 가려져도 괜찮음
     const lowerY = Math.min(r.bottom + 42, (btn ? btn.top : h) - 34);
     return {

@@ -64,11 +64,16 @@ function show(name) {
   [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
 }
 
-function showError(msg) {
-  const box = $('errorBox');
-  box.innerHTML = msg;
-  box.hidden = false;
+// 오류 안내. onRetry를 주면 [다시 시도] [새로고침] 버튼이 함께 나옴
+let retryAction = null;
+function showError(msg, onRetry) {
+  $('errorMsg').innerHTML = msg;
+  retryAction = onRetry || null;
+  $('errorActions').hidden = !onRetry;
+  $('errorBox').hidden = false;
 }
+$('btnRetry').addEventListener('click', () => { $('errorBox').hidden = true; retryAction?.(); });
+$('btnReload').addEventListener('click', () => location.reload());
 
 // ── 카메라 ──
 async function startCamera() {
@@ -249,8 +254,12 @@ function openFoundPopup() {
   $('popFound').hidden = false;
 }
 
-$('btnView').addEventListener('click', async () => {
+$('btnView').addEventListener('click', () => openViewer());
+
+// 3D 보기 열기 (실패하면 안내 문구 + 다시 시도 / 새로고침)
+async function openViewer() {
   $('popFound').hidden = true;
+  $('errorBox').hidden = true;
   show('view');
   $('loading').hidden = false;
   $('viewToast').innerHTML = VIEW_HINT;
@@ -270,10 +279,16 @@ $('btnView').addEventListener('click', async () => {
     setMode('outer', { silent: true });
   } catch (e) {
     console.error(e);
-    showError('3D 모델을 불러오지 못했어요.<br>' + (e.message || ''));
+    viewerModule = null;   // 다음 시도 때 처음부터 다시 불러오도록
+    showError(
+      '<strong>3D 유물을 불러오지 못했어요.</strong><br>' +
+      '인터넷 연결이 잠시 불안정했을 수 있어요. <b>다시 시도</b>를 눌러 주세요.<br>' +
+      '계속 안 되면 <b>새로고침</b>하거나, 1분쯤 뒤에 다시 해 주세요.',
+      openViewer,
+    );
   }
   $('loading').hidden = true;
-});
+}
 
 // ── ④ 3D 보기 ──
 let viewerModule;
@@ -284,6 +299,8 @@ async function getViewer() {
   if (viewer) return viewer;
   const { ArtifactViewer } = await loadViewerModule();
   viewer = new ArtifactViewer($('stage'), {
+    // 그래픽 연결이 끊겼다 돌아오면 지금 유물을 다시 불러옴
+    onContextRestored() { if (current && !screens.view.hidden) openViewer(); },
     onMatchChange(matched) {
       document.body.classList.toggle('matched', matched);
       if (matched && !matchShown) {

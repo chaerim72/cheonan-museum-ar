@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────
 import { READY_ARTIFACTS as ARTIFACTS } from './config.js';
 
-const JSZIP = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+const JSZIP = 'vendor/jszip/jszip.min.js';
 const SIZE = 224;          // Teachable Machine 이미지 모델 입력 크기
 const INTERVAL = 200;      // 사진 간격 (ms) → 1초에 5장
 

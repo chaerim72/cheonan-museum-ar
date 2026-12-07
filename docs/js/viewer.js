@@ -35,7 +35,8 @@ const SLICE_DIR = new THREE.Vector3(0, 0, 1);
 const SHAPE_GRID = 40;
 
 export class ArtifactViewer {
-  constructor(container, { onMatchChange } = {}) {
+  constructor(container, { onMatchChange, onContextRestored } = {}) {
+    this.onContextRestored = onContextRestored;
     this.container = container;
     this.onMatchChange = onMatchChange || (() => {});
     this.target = null;
@@ -55,6 +56,9 @@ export class ArtifactViewer {
     renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
+    // 다른 앱에 갔다 오는 등으로 그래픽 연결이 끊기면 → 다시 연결되길 기다렸다가 유물을 다시 불러옴
+    renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
+    renderer.domElement.addEventListener('webglcontextrestored', () => { this.contextLost = false; this.onContextRestored?.(); });
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.005, 100);
@@ -87,17 +91,11 @@ export class ArtifactViewer {
   }
 
   // ── 모델 불러오기 ──
+  // 실패하면 잠깐 쉬었다가 다시 시도 (최대 3번). 그래도 안 되면 오류를 넘겨서 안내 문구를 띄움
   async load(artifact) {
-    let geometry, material = null, proxy = null;
-    try {
-      ({ geometry, material } = await loadGeometry(artifact.model, { keepTexture: !!artifact.texture }));
-      // 단면 테두리 계산용 가벼운 모델 (있으면)
-      if (artifact.proxy) proxy = (await loadGeometry(artifact.proxy)).geometry;
-    } catch (e) {
-      console.warn('[viewer] 모델 파일을 불러오지 못해 임시 비석 모양을 사용합니다:', e.message);
-      geometry = makePlaceholderStele();
-      artifact = { ...artifact, rotation: null, texture: false, finish: null };
-    }
+    const { geometry, material } = await retry(() => loadGeometry(artifact.model, { keepTexture: !!artifact.texture }));
+    // 단면 테두리 계산용 가벼운 모델 (있으면)
+    const proxy = artifact.proxy ? (await retry(() => loadGeometry(artifact.proxy))).geometry : null;
     this._setGeometry(geometry, artifact, material, proxy);
   }
 
@@ -186,7 +184,15 @@ export class ArtifactViewer {
   clear() {
     if (this.model) {
       this.scene.remove(this.model);
-      this.model.traverse(o => { if (o.isMesh) { o.geometry.dispose?.(); } });
+      // 메모리 정리: 모양·재질·텍스처(나무 무늬 등)까지 모두 비움 → 여러 번 열어도 휴대폰 메모리가 차지 않음
+      this.model.traverse(o => {
+        o.geometry?.dispose?.();
+        for (const m of [].concat(o.material || [])) {
+          for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+          m.dispose?.();
+        }
+      });
+      this.edgeGeo?.dispose?.();
       this.model = null;
     }
     this.mode = 'outer';
@@ -602,6 +608,16 @@ export class ArtifactViewer {
   }
 }
 
+// ── 실패하면 다시 시도 (1초, 2초 쉬고) ──
+async function retry(fn, times = 3) {
+  let last;
+  for (let i = 0; i < times; i++) {
+    try { return await fn(); }
+    catch (e) { last = e; console.warn(`[viewer] 불러오기 실패 (${i + 1}/${times})`, e); await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
+  }
+  throw last;
+}
+
 // ── 파일 형식별 불러오기 (.glb / .gltf / .stl) ──
 async function loadGeometry(url, { keepTexture = false } = {}) {
   const ext = url.split('?')[0].split('.').pop().toLowerCase();
@@ -609,7 +625,7 @@ async function loadGeometry(url, { keepTexture = false } = {}) {
     const geo = await new STLLoader().loadAsync(url);
     return { geometry: mergeVertices(geo), material: null };
   }
-  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  const draco = new DRACOLoader().setDecoderPath('vendor/three/examples/jsm/libs/draco/gltf/');
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
   const geos = [];
   let material = null;
@@ -697,22 +713,3 @@ function fbm(x, y, z) {
   return s / 0.9375;
 }
 
-// ── 임시 모델: 둥근 머리의 작은 비석 + 받침 ──
-function makePlaceholderStele() {
-  const w = 0.42, h = 0.62, depth = 0.16;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2, 0);
-  shape.lineTo(w / 2, 0);
-  shape.lineTo(w / 2, h);
-  shape.absarc(0, h, w / 2, 0, Math.PI, false);
-  shape.lineTo(-w / 2, 0);
-  const body = new THREE.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 40,
-  });
-  body.translate(0, 0.1, -depth / 2);
-  const base = new THREE.BoxGeometry(0.62, 0.12, 0.3, 4, 2, 2).toNonIndexed();
-  base.translate(0, 0.04, 0);
-  for (const g of [body, base]) { g.deleteAttribute('uv'); }
-  const merged = mergeGeometries([body.index ? body.toNonIndexed() : body, base]);
-  return mergeVertices(merged);
-}

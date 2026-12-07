@@ -20,12 +20,20 @@
     })();
   </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/style.css">
+  <!-- ?v= 숫자: 업데이트할 때마다 올려서 휴대폰이 예전 파일을 쓰지 않게 함 (import map 안의 숫자도 같이) -->
+  <link rel="stylesheet" href="css/style.css?v=37">
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "./js/main.js": "./js/main.js?v=37",
+        "./js/config.js": "./js/config.js?v=37",
+        "./js/viewer.js": "./js/viewer.js?v=37",
+        "./js/recognizer.js": "./js/recognizer.js?v=37",
+        "./js/collection.js": "./js/collection.js?v=37",
+        "./js/collect.js": "./js/collect.js?v=37",
+        "./js/yeoul-scan.js": "./js/yeoul-scan.js?v=37"
       }
     }
   </script>
@@ -205,8 +213,14 @@
     <symbol id="icoScan" viewBox="0 0 126 126"><path d="M25.1992 100.273H46.1992V108.676H25.1992L16.8013 100.801V82.4261H25.1992V100.273ZM109.199 100.801L100.801 108.676H79.8013V100.273H100.801V82.4261H109.199V100.801ZM99.7502 67.1991H26.2502V58.8011H99.7502V67.1991ZM46.1992 25.7272H25.1992V43.5741H16.8013V25.1991L25.1992 17.3241H46.1992V25.7272ZM109.199 25.1991V43.5741H100.801V25.7272H79.8013V17.3241H100.801L109.199 25.1991Z" fill="currentColor"/></symbol>
   </svg>
 
-  <div class="error" id="errorBox" hidden></div>
+  <div class="error" id="errorBox" hidden>
+    <p id="errorMsg"></p>
+    <div class="error-actions" id="errorActions" hidden>
+      <button id="btnRetry">다시 시도</button>
+      <button id="btnReload">새로고침</button>
+    </div>
+  </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="./js/main.js?v=37"></script>
 </body>
 </html>
