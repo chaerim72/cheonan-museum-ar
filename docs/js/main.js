@@ -260,7 +260,14 @@ $('btnView').addEventListener('click', () => openViewer());
 async function openViewer() {
   $('popFound').hidden = true;
   $('errorBox').hidden = true;
+  // 이전 유물과 목표 아이콘이 잠깐 보이지 않도록: 먼저 치우고, 새 유물이 준비될 때까지 3D 화면을 가림
+  $('target').hidden = true;
+  viewer?.clear();
+  document.body.classList.add('model-loading');
+  // 인식 프로그램이 쓰던 그래픽 메모리를 비워 3D 화면이 쓸 수 있게
+  recognizer?.release();
   show('view');
+  document.body.classList.add('model-loading');
   $('loading').hidden = false;
   $('viewToast').innerHTML = VIEW_HINT;
   $('viewToast').classList.add('show');
@@ -288,6 +295,7 @@ async function openViewer() {
     );
   }
   $('loading').hidden = true;
+  document.body.classList.remove('model-loading');
 }
 
 // ── ④ 3D 보기 ──

@@ -36,10 +36,28 @@ export class Recognizer {
       console.info('[recognizer] 인식 모델이 없어 데모 모드로 동작합니다.');
       return;
     }
-    await loadScript(TFJS);
-    await loadScript(TMIMAGE);
+    if (!window.tf) await loadScript(TFJS);
+    if (!window.tmImage) await loadScript(TMIMAGE);
     this.model = await window.tmImage.load(base + 'model.json', base + 'metadata.json');
     console.info('[recognizer] 클래스:', this.model.getClassLabels());
+  }
+
+  /**
+   * 인식 프로그램이 쓰던 그래픽 메모리 비우기
+   *  유물을 찾고 3D 화면으로 넘어가기 전에 호출 → 3D 화면이 쓸 메모리 확보 (특히 삼성 휴대폰)
+   *  다음 스캔 때 모델을 다시 불러옴 (약 1초)
+   */
+  release() {
+    if (this.demo || !this.model || !window.tf) return;
+    try {
+      // 모델 무게값·계산용 텍스처를 모두 지움 (그래픽 연결 자체는 다시 쓰도록 남겨 둠)
+      this.model.model?.dispose?.();
+      tf.disposeVariables();
+      tf.engine().reset();
+    } catch (e) { console.warn('[recognizer] 메모리 정리 중 오류', e); }
+    this.model = null;
+    this.ready = null;
+    console.info('[recognizer] 그래픽 메모리를 비웠어요.');
   }
 
   /**
@@ -47,6 +65,7 @@ export class Recognizer {
    * @returns {{label: string|null, prob: number}}
    */
   async scan(video, labels) {
+    if (!this.ready) this.ready = this._init();   // release() 뒤라면 다시 불러오기
     await this.ready;
     if (this.demo) {
       await sleep(1300);

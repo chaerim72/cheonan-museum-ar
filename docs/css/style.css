@@ -31,6 +31,7 @@ em { font-style: normal; color: var(--t60); }
 }
 body.mode-view #camera { filter: brightness(.28) blur(10px) saturate(.6); transform: scale(1.08); }
 #stage { position: fixed; inset: 0; display: none; }
+body.model-loading #stage canvas, body.model-loading #target { visibility: hidden; }   /* 새 유물 준비될 때까지 가림 */
 body.mode-view #stage { display: block; }
 #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
