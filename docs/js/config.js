@@ -15,6 +15,7 @@ export const ARTIFACTS = [
   {
     id: 'galgibi',
     name: '갈기비',
+    fullName: '천안 봉선홍경사 갈기비',   // 도감 카드 뒷면에 쓰는 정식 이름
     room: '고려실',                  // 인트로 칩·팝업 위쪽 작은 글씨
     // 인식 모델(Teachable Machine)에서 이 유물에 붙인 클래스 이름과 똑같이 적어야 합니다.
     classLabel: '갈기비',
@@ -49,7 +50,8 @@ export const ARTIFACTS = [
   },
   {
     id: 'jar',
-    name: '짧은 목 항아리',            // 둥근 바닥 짧은 목 항아리 (이름이 길어 줄임)
+    name: '짧은 목 항아리',            // 화면용 짧은 이름
+    fullName: '둥근 바닥 짧은 목 항아리', // 도감 카드 뒷면에 쓰는 정식 이름
     room: '선사·고대실',
     classLabel: '항아리',             // 인식 모델에 '항아리' 클래스를 추가할 때 같은 이름으로
     model: 'models/jar.glb',
@@ -76,6 +78,7 @@ export const ARTIFACTS = [
   {
     id: 'dwiju',
     name: '뒤주',
+    fullName: '뒤주',
     room: '조선실',
     classLabel: '뒤주',
     model: 'models/dwiju.glb',

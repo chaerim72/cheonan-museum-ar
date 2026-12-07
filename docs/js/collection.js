@@ -103,7 +103,9 @@ export function fillCard(a) {
   const s = rec.seconds || 0;
   $('cardTime').textContent = s >= 60 ? `${pad(Math.floor(s / 60))}분` : `${s}초`;
   $('cardRoom').textContent = a.room;
-  $('cardName').textContent = `「${a.name}」`;
+  const full = a.fullName || a.name;
+  $('cardName').textContent = `「${full}」`;
+  $('cardName').classList.toggle('long', full.length > 9);
   $('cardDesc').innerHTML = a.description || '';
   $('cardPhoto').src = a.photo;
   $('cardTarget').src = a.target?.icon || '';

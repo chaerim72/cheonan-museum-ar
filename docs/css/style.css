@@ -55,16 +55,12 @@ body.inner #stage::after { box-shadow: inset 0 0 140px 20px rgba(240, 102, 0, .2
   color: rgba(255,255,255,.55); pointer-events: auto;
 }
 .home svg { width: 30px; height: 30px; }
-/* PNG 아이콘을 글자색으로 칠하기 (마스크) */
-.icon-mask { display: block; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
-.icon-person { --ico: url(../img/icon-person.png); }
-.icon-artifact { --ico: url(../img/icon-artifact.png); }
 /* 왼쪽 위 도감 버튼 – 홈·스캔·진행도 화면에서만 */
 .book-btn {
   position: absolute; left: 14px; top: calc(var(--safe-t) + 12px); width: 40px; height: 40px;
   display: none; place-items: center; color: rgba(255,255,255,.55); pointer-events: auto;
 }
-.book-btn .icon-mask { width: 28px; height: 28px; }
+.book-btn svg { width: 32px; height: 32px; }   /* 홈 아이콘과 같은 크기로 보이도록 */
 body.mode-intro .book-btn, body.mode-scan .book-btn, body.mode-progress .book-btn { display: grid; }
 body.mode-progress .book-btn { color: #a99d90; }
 .steps { display: flex; gap: 6px; margin-top: 24px; }
@@ -305,25 +301,26 @@ body.mode-progress .home, body.mode-book .home { color: #a99d90; }
 body.mode-book .home, body.mode-card .top { display: none; }
 body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { visibility: hidden; }
 
-.progress-head { padding: calc(var(--safe-t) + 112px) 16px 0; }
+#scrProgress { overflow: hidden; touch-action: none; display: flex; flex-direction: column; }
+.progress-head { padding: calc(var(--safe-t) + 84px) 16px 0; }
 .caption-dark { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: #4b463f; }
-.progress-head h1 { margin: 0; font-size: 28px; line-height: 38px; font-weight: 700; letter-spacing: -.02em; }
+.progress-head h1 { margin: 0; font-size: 26px; line-height: 35px; font-weight: 700; letter-spacing: -.02em; }
 .progress-head h1 em { color: var(--t60); }
-.progress-list { display: flex; flex-direction: column; gap: 12px; padding: 28px 24px calc(var(--safe-b) + 110px); }
+.progress-list { display: flex; flex-direction: column; gap: 12px; padding: 22px 24px 0; }
 .mission {
-  display: flex; align-items: center; gap: 16px; height: 100px; padding: 0 26px; border-radius: 24px;
+  display: flex; align-items: center; gap: 16px; height: 88px; padding: 0 22px; border-radius: 22px; overflow: hidden;
   border: 1.5px solid var(--p80, #d6c4a8); color: #d6c4a8;
 }
 .mission.found { background: #a08f75; border-color: #a08f75; color: #fff; }
 .mission.just { box-shadow: 0 0 0 3px rgba(240,102,0,.55); }
 .mission small { display: block; font-size: 13px; font-weight: 500; opacity: .9; }
-.mission strong { display: block; font-size: 26px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; }
+.mission strong { display: block; font-size: 24px; line-height: 31px; font-weight: 700; letter-spacing: -.02em; }
 .mission-thumb {
-  flex: none; width: 60px; height: 60px; border-radius: 12px; background: #fff; overflow: hidden;
-  display: grid; place-items: center;
+  flex: none; width: 56px; height: 56px; border-radius: 12px; background: #fff; overflow: hidden;
+  display: grid; place-items: center; padding: 5px;
 }
 .mission:not(.found) .mission-thumb { background: #d6c4a8; }
-.mission-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.mission-thumb img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
 .mission-lock {
   width: 30px; height: 30px; border-radius: 50% 50% 40% 40%; background: rgba(255,255,255,.75);
   box-shadow: -9px 10px 0 -3px rgba(255,255,255,.75), 9px 10px 0 -3px rgba(255,255,255,.75);
@@ -354,7 +351,7 @@ body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { vis
   display: grid; grid-template-columns: repeat(3, 1fr); background: #ebe3da; border-top: 1px solid #d9cfc4;
 }
 .tabbar button { position: relative; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #9a9088; font-size: 13px; font-weight: 600; }
-.tabbar svg, .tabbar .icon-mask { width: 36px; height: 36px; }
+.tabbar svg { width: 36px; height: 36px; }
 .tabbar button.on { color: var(--t60); }
 .tabbar button.on::before { content: ''; position: absolute; top: -1px; left: 14%; right: 14%; height: 3px; background: var(--t60); }
 
@@ -378,6 +375,7 @@ body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { vis
 .card-info { text-align: center; }
 .card-info .card-room { margin: 0 0 4px; font-size: 14px; color: #5a5148; }
 .card-info h2 { margin: 0 0 14px; font-size: 26px; line-height: 34px; font-weight: 700; color: #5a5148; letter-spacing: -.02em; }
+.card-info h2.long { font-size: 21px; line-height: 29px; }   /* 정식 이름이 길 때 */
 .card-info hr { border: 0; border-top: 1px solid #6a6058; margin: 0 4px 16px; }
 .card-desc { margin: 0; font-size: 14px; line-height: 21px; }
 .flip-hint { margin: 18px 0 0; font-size: 13px; color: rgba(255,255,255,.85); transition: opacity .4s; }
