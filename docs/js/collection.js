@@ -3,10 +3,18 @@
 //  - 찾은 유물 기록과 이름·메일은 이 휴대폰 브라우저에 저장 (localStorage)
 //  - 주소 끝에 ?reset 을 붙이면 기록을 지우고 처음부터 (전시 준비용)
 // ─────────────────────────────────────────────
-import { READY_ARTIFACTS } from './config.js';
+import { READY_ARTIFACTS, DATA_VERSION } from './config.js';
 
-const KEY = 'cheonan-ar-progress-v1';
-const PROFILE_KEY = 'cheonan-ar-profile-v1';
+// 기록 이름에 버전을 붙임 → config.js의 DATA_VERSION을 바꾸면 모두 새 기록으로 시작
+const KEY = 'cheonan-ar-progress-v' + DATA_VERSION;
+const PROFILE_KEY = 'cheonan-ar-profile-v' + DATA_VERSION;
+// 예전 버전 기록은 지워서 정리
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (/^cheonan-ar-(progress|profile)-v/.test(k) && k !== KEY && k !== PROFILE_KEY) localStorage.removeItem(k);
+  }
+} catch { /* 저장소를 못 쓰는 브라우저면 무시 */ }
 const $ = (id) => document.getElementById(id);
 
 // ── 저장소 (저장이 막힌 브라우저에서도 화면은 동작하도록 try/catch) ──

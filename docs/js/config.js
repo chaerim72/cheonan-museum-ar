@@ -126,6 +126,10 @@ export const ARTIFACTS = [
 // 3D 모델까지 준비된 유물만
 export const READY_ARTIFACTS = ARTIFACTS.filter(a => a.ready !== false);
 
+// 저장 기록 버전 – 이 값을 바꿔서 올리면 모든 휴대폰의 기록(찾은 유물·이름·메일)이
+//  다음에 열 때 딱 한 번 초기화되고, 그 뒤로는 다시 유지됩니다.
+export const DATA_VERSION = '2';
+
 // 인식 설정
 export const RECOGNITION = {
   modelUrl: 'tm-model/',     // Teachable Machine에서 내보낸 파일(model.json 등)을 넣는 폴더
