@@ -55,7 +55,7 @@ export function renderProgress(justFoundId) {
     const found = progress.has(a.id);
     const label = found ? (a.id === justFoundId ? '방금 찾았어요!' : '발견 완료') : (left === 1 ? '마지막 유물' : '아직 못 찾은 유물');
     return `<div class="mission ${found ? 'found' : ''} ${a.id === justFoundId ? 'just' : ''}">
-      <div class="mission-thumb">${found ? `<img src="${a.photo}" alt="" ${a.id === 'galgibi' ? 'class="tall"' : ''}>` : '<i class="mission-lock"></i>'}</div>
+      <div class="mission-thumb">${found ? `<img src="${a.photo}" alt="" ${a.id === 'galgibi' ? 'class="tall"' : ''}>` : '<svg class="lock-ico" viewBox="26 25 74 80" aria-hidden="true"><use href="#icoArtifact" width="126" height="126"/></svg>'}</div>
       <div><small>${label}</small><strong>${a.room.replace('·', '')}</strong></div>
     </div>`;
   }).join('');
@@ -71,7 +71,7 @@ export function renderBook(onOpen) {
   $('profileBadge').hidden = !Object.values(progress.all()).some(v => v.unseen);
   $('bookGrid').innerHTML = READY_ARTIFACTS.map(a => progress.has(a.id)
     ? `<button class="book-item" data-id="${a.id}"><img src="${a.photo}" alt=""><span>「${a.name}」</span></button>`
-    : `<div class="book-item locked"><i class="mission-lock"></i><span>아직 못 찾았어요</span></div>`).join('');
+    : `<div class="book-item locked"><svg class="lock-ico" viewBox="26 25 74 80" aria-hidden="true"><use href="#icoArtifact" width="126" height="126"/></svg><span>아직 못 찾았어요</span></div>`).join('');
   $('bookGrid').querySelectorAll('button.book-item').forEach(b =>
     b.addEventListener('click', () => onOpen(READY_ARTIFACTS.find(a => a.id === b.dataset.id))));
   progress.markSeen();

@@ -227,9 +227,10 @@ export class YeoulScan {
     if (this.mode === 'perch') {
       const pr = this._perch, k = ease(clamp01((now - pr.t0) / 450));
       const arc = Math.sin(k * Math.PI) * 18;
-      x = lerp(pr.from.x, pr.to.x, k) + bob.x * 0.3 * k;
-      y = lerp(pr.from.y, pr.to.y, k) - arc + bob.y * 0.3 * k;
-      scale = 1.1;
+      // 테두리 위에 딱 머물도록 둥둥 움직임은 아주 작게, 빛도 조금 작게 (글자를 가리지 않게)
+      x = lerp(pr.from.x, pr.to.x, k) + bob.x * 0.08 * k;
+      y = lerp(pr.from.y, pr.to.y, k) - arc + bob.y * 0.08 * k;
+      scale = 0.8;
       follow = 30;
       this.orbitAlpha = Math.max(0, this.orbitAlpha - dt * 2);
     }

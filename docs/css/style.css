@@ -61,7 +61,7 @@ body.inner #stage::after { box-shadow: inset 0 0 140px 20px rgba(240, 102, 0, .2
   display: none; place-items: center; color: rgba(255,255,255,.55); pointer-events: auto;
 }
 .book-btn svg { width: 30px; height: 30px; }
-body.mode-intro .book-btn, body.mode-scan .book-btn, body.mode-progress .book-btn { display: grid; }
+body.mode-intro .book-btn, body.mode-scan .book-btn, body.mode-view .book-btn, body.mode-progress .book-btn { display: grid; }
 body.mode-progress .book-btn { color: #a99d90; }
 .steps { display: flex; gap: 6px; margin-top: 24px; }
 .steps i { width: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.55); transition: all .35s ease; }
@@ -189,7 +189,7 @@ body.mode-intro .steps { visibility: hidden; }
 .hint-box { position: absolute; left: 50%; top: 50%; width: calc(100% - 40px); transform: translate(-50%, -50%); height: 0; pointer-events: none; z-index: 1; }   /* 여울(2)이 말풍선 위에 보이도록 */
 .hint-pill {
   position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%) scale(.7); opacity: 0;
-  width: max-content; max-width: 100%; padding: 9px 20px 9px 26px; border-radius: 999px;
+  width: max-content; max-width: 100%; padding: 9px 22px 9px 28px; border-radius: 999px;
   background: rgba(159,65,0,.9); border: 1.5px solid var(--t60);
   font-size: 15px; font-weight: 600; line-height: 21px; text-align: center; color: #fff;
   transition: transform .4s cubic-bezier(.2,1.3,.4,1), opacity .35s ease;
@@ -333,13 +333,11 @@ body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { vis
   display: grid; place-items: center; padding: 5px;
 }
 .mission:not(.found) .mission-thumb { background: #d6c4a8; }
+/* 아직 못 찾은 유물: 유물 아이콘 */
+.mission-thumb .lock-ico { width: 34px; height: 34px; color: rgba(255,255,255,.85); }
 .mission-thumb { position: relative; }
 .mission-thumb img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; }
 .mission-thumb img.tall { inset: 7px 9px; width: calc(100% - 18px); height: calc(100% - 14px); }   /* 세로로 긴 사진(갈기비) */
-.mission-lock {
-  width: 30px; height: 30px; border-radius: 50% 50% 40% 40%; background: rgba(255,255,255,.75);
-  box-shadow: -9px 10px 0 -3px rgba(255,255,255,.75), 9px 10px 0 -3px rgba(255,255,255,.75);
-}
 .progress-btn { position: fixed; left: 16px; right: 16px; width: auto; bottom: calc(var(--safe-b) + 24px); margin: 0; }
 
 /* 도감 */
@@ -360,7 +358,7 @@ body.mode-progress #camera, body.mode-book #camera, body.mode-card #camera { vis
 }
 .book-item img { width: 82%; height: 62%; object-fit: contain; }
 .book-item.locked { background: transparent; border-color: #d6c4a8; color: #c2b29a; box-shadow: none; }
-.book-item.locked .mission-lock { background: #d6c4a8; box-shadow: -9px 10px 0 -3px #d6c4a8, 9px 10px 0 -3px #d6c4a8; margin-bottom: 8px; }
+.book-item.locked .lock-ico { width: 40%; height: auto; color: #d6c4a8; margin-bottom: 6px; }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; padding-bottom: var(--safe-b);
   display: grid; grid-template-columns: repeat(3, 1fr); background: #ebe3da; border-top: 1px solid #d9cfc4;

@@ -185,17 +185,22 @@ function currentTarget() {
 }
 const hintsUsed = {};   // 유물별로 받은 힌트 수 (찾으면 팝업의 '힌트 N개'에 표시)
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
-// 이름 뒤 '야/이야' (받침 여부)
-const ya = (word) => { const c = word.charCodeAt(word.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이야' : '야'; };
 
 async function showHint(scanned, target) {
   const n = (hintsUsed[target.id] = (hintsUsed[target.id] || 0) + 1);
   const first = progress.has(scanned.id)
     ? '이건 <em>이미 스캔한 유물</em>이야!'
-    : `땡! 이건 <em>${scanned.name}</em>${ya(scanned.name)}.`;
+    : '땡! <em>이 유물이 아니야.</em>';   // 다음 유물 이름이 스포일러되지 않도록 이름은 말하지 않음
   const hint = target.hints[Math.min(n, target.hints.length) - 1];   // 1 재료 → 2 생김새 → 3번째부터 정답
   const h1 = $('hint1'), h2 = $('hint2');
-  const perchBy = (el) => { const r = el.getBoundingClientRect(); yeoul.perch(r.left + 2, r.top + r.height / 2); };
+  // 여울의 중심이 말풍선 왼쪽 위 둥근 모서리의 테두리(45° 지점) 위에 오도록
+  //  (말풍선이 커지는 애니메이션 중이어도 최종 크기 기준으로 계산)
+  const perchBy = (el) => {
+    const r = el.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    const left = r.left + r.width / 2 - w / 2, top = r.top + r.height / 2 - h / 2;
+    const R = h / 2, k = 1 - Math.SQRT1_2;   // 모서리 반지름, 45° 지점까지 비율
+    yeoul.perch(left + R * k, top + R * k);
+  };
   h1.innerHTML = first; h2.innerHTML = hint;
   h1.className = 'hint-pill show'; h2.className = 'hint-pill';
   await wait(60); perchBy(h1);
