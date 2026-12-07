@@ -59,6 +59,9 @@ window.__yeoul = yeoul; // 디버그용
 function show(name) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
   if (name === 'scan') yeoul.start(); else yeoul.stop();
+  // 3D는 3D 화면에서만 그림 / 3D 화면에서는 카메라 영상을 멈춰 그래픽 부담을 줄임
+  if (name === 'view') { viewer?.resume(); video.pause(); }
+  else { viewer?.pause(); if (name === 'scan' && video.srcObject) video.play().catch(() => {}); }
   document.body.className = 'mode-' + name;
   const step = { intro: -1, scan: 1, view: 2 }[name];
   [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
@@ -73,7 +76,11 @@ function showError(msg, onRetry) {
   $('errorBox').hidden = false;
 }
 $('btnRetry').addEventListener('click', () => { $('errorBox').hidden = true; retryAction?.(); });
-$('btnReload').addEventListener('click', () => location.reload());
+// 새로고침: 메모리가 깨끗한 상태로 다시 열고, 보던 유물의 3D 화면으로 바로 돌아옴
+$('btnReload').addEventListener('click', () => {
+  try { if (current && !screens.view.hidden) sessionStorage.setItem('resumeView', current.id); } catch { /* 저장 불가 시 그냥 새로고침 */ }
+  location.reload();
+});
 
 // ── 카메라 ──
 async function startCamera() {
@@ -488,4 +495,25 @@ if (new URLSearchParams(location.search).has('collect')) {
 } else {
   show('intro');
   requestAnimationFrame(drawIntroRing);
+  // [새로고침]으로 다시 열었으면 보던 유물의 3D 화면으로 바로
+  let resume = null;
+  try { resume = sessionStorage.getItem('resumeView'); sessionStorage.removeItem('resumeView'); } catch { /* 무시 */ }
+  const a = resume && ARTIFACTS.find(x => x.id === resume);
+  if (a) { current = a; openViewer(); }
+}
+
+// ── ?debug: 화면 아래에 오류·그래픽 연결 끊김 기록 (버그 원인 확인용) ──
+if (DEBUG) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:4px;right:4px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:98;max-height:30vh;overflow:auto;font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.75);padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre-wrap';
+  document.body.appendChild(box);
+  const log = (t) => { const d = new Date(); box.textContent = `${d.toTimeString().slice(0, 8)} ${t}\n` + box.textContent.slice(0, 3000); };
+  addEventListener('error', (e) => log('오류: ' + (e.message || e.target?.src || e.target?.href || '?')), true);
+  addEventListener('unhandledrejection', (e) => log('오류(비동기): ' + (e.reason?.message || e.reason)));
+  const origWarn = console.warn, origErr = console.error;
+  console.warn = (...a) => { log('경고: ' + a.map(String).join(' ').slice(0, 200)); origWarn(...a); };
+  console.error = (...a) => { log('에러: ' + a.map(x => x?.message || String(x)).join(' ').slice(0, 200)); origErr(...a); };
+  document.addEventListener('webglcontextlost', () => log('★ 3D 그래픽 연결 끊김'), true);
+  document.addEventListener('webglcontextrestored', () => log('★ 3D 그래픽 연결 복구'), true);
+  log('디버그 기록 시작 · ' + navigator.userAgent.slice(0, 80));
 }

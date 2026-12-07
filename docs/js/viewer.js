@@ -93,6 +93,7 @@ export class ArtifactViewer {
     this._tick = this._tick.bind(this);
     this._last = performance.now();
     this.renderer.setAnimationLoop(this._tick);
+    this.paused = false;
     window.__viewer = this; // 디버그용
   }
 
@@ -184,6 +185,19 @@ export class ArtifactViewer {
     this.minDist = geometry.boundingSphere.radius * 1.02;
     this.reset(true);
     this._resizeLines();
+  }
+
+  // ── 3D 화면이 안 보일 때는 그리기를 멈춰서 휴대폰 그래픽 부담을 줄임 ──
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this.renderer.setAnimationLoop(null);
+  }
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this._last = performance.now();
+    this.renderer.setAnimationLoop(this._tick);
   }
 
   // ── 3D 화면 완전히 없애기 (그래픽 연결이 끊겨 새로 만들어야 할 때) ──
@@ -440,7 +454,10 @@ export class ArtifactViewer {
       } else {
         // 단면 모양이 목표와 얼마나 비슷한지 (1초에 약 6번 계산)
         const t = performance.now();
-        if (!this._simAt || t - this._simAt > 160) {
+        // 무거운 모양 비교는 목표 깊이 근처일 때만, 0.25초마다
+        const nearDepth = Math.abs(this.depth - this.target.depth) < 0.15;
+        if (!nearDepth) this.similarity = 0;
+        else if (!this._simAt || t - this._simAt > 250) {
           this._simAt = t;
           this.similarity = this._shapeSimilarity();
         }
@@ -574,7 +591,7 @@ export class ArtifactViewer {
     const T = this._targetMask;
     let best = 0;
     for (const mirror of [false, true]) {
-      for (let deg = 0; deg < 360; deg += 5) {
+      for (let deg = 0; deg < 360; deg += 8) {
         const M = this._rasterize(pts, deg * Math.PI / 180, mirror, this.target.compare);
         let inter = 0, uni = 0;
         for (let i = 0; i < M.length; i++) { const a = M[i], b = T[i]; inter += a & b; uni += a | b; }
