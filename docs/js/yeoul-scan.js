@@ -128,14 +128,18 @@ export class YeoulScan {
     };
   }
 
+  // 그림판 크기는 브라우저가 알려주는 창 크기(innerWidth)가 아니라 '실제로 보이는 크기'로 맞춤
+  //  (삼성 인터넷 등에서 주소창이 들어가고 나올 때 둘이 어긋나면 그림이 작아지며 왼쪽 위로 쏠렸음)
+  //  위치는 화면 기준 좌표(getBoundingClientRect)를 그대로 쓰도록 그림판 위치만큼 보정
   _resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const w = innerWidth, h = innerHeight;
-    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
-      this.canvas.width = Math.round(w * dpr);
-      this.canvas.height = Math.round(h * dpr);
-      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    const cr = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, cr.width), h = Math.max(1, cr.height);
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (this.canvas.width !== bw || this.canvas.height !== bh) { this.canvas.width = bw; this.canvas.height = bh; }
+    const sx = bw / w, sy = bh / h;
+    this.ctx.setTransform(sx, 0, 0, sy, -cr.left * sx, -cr.top * sy);
+    this.view = { left: cr.left, top: cr.top, w, h };
   }
 
   // 시간 기준점들을 한꺼번에 뒤로 미룸 (일시정지 효과)
@@ -164,8 +168,8 @@ export class YeoulScan {
     const dt = Math.min(0.05, (now - this._last) / 1000);
     this._last = now;
     this._resize();
-    const g = this._geo(), ctx = this.ctx;
-    ctx.clearRect(0, 0, g.w, g.h);
+    const g = this._geo(), ctx = this.ctx, vw = this.view;
+    ctx.clearRect(vw.left - 2, vw.top - 2, vw.w + 4, vw.h + 4);
     if (!this.shown) this.shown = { ...g.upper };
 
     let x, y, scale = 1, follow = 14;   // follow: 따라가는 빠르기 (클수록 즉각)

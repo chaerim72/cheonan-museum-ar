@@ -35,8 +35,9 @@ const SLICE_DIR = new THREE.Vector3(0, 0, 1);
 const SHAPE_GRID = 40;
 
 export class ArtifactViewer {
-  constructor(container, { onMatchChange, onContextRestored } = {}) {
+  constructor(container, { onMatchChange, onContextRestored, onContextLost } = {}) {
     this.onContextRestored = onContextRestored;
+    this.onContextLost = onContextLost;
     this.container = container;
     this.onMatchChange = onMatchChange || (() => {});
     this.target = null;
@@ -49,7 +50,7 @@ export class ArtifactViewer {
     this.velocity = new THREE.Vector2();   // 관성 회전 속도
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));   // 2→1.75: 화질 차이는 거의 없고 그래픽 메모리 절약
     renderer.localClippingEnabled = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -57,8 +58,13 @@ export class ArtifactViewer {
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
     // 다른 앱에 갔다 오는 등으로 그래픽 연결이 끊기면 → 다시 연결되길 기다렸다가 유물을 다시 불러옴
-    renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
-    renderer.domElement.addEventListener('webglcontextrestored', () => { this.contextLost = false; this.onContextRestored?.(); });
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); this.contextLost = true;
+      clearTimeout(this._lostTimer);
+      // 2초 안에 다시 연결되지 않으면(삼성 휴대폰 등) 화면이 하얗게 멈추지 않도록 알림
+      this._lostTimer = setTimeout(() => { if (this.contextLost) this.onContextLost?.(); }, 2000);
+    });
+    renderer.domElement.addEventListener('webglcontextrestored', () => { this.contextLost = false; clearTimeout(this._lostTimer); this.onContextRestored?.(); });
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.005, 100);
@@ -178,6 +184,15 @@ export class ArtifactViewer {
     this.minDist = geometry.boundingSphere.radius * 1.02;
     this.reset(true);
     this._resizeLines();
+  }
+
+  // ── 3D 화면 완전히 없애기 (그래픽 연결이 끊겨 새로 만들어야 할 때) ──
+  destroy() {
+    try { this.clear(); } catch { /* 이미 끊긴 상태면 무시 */ }
+    this.renderer.setAnimationLoop(null);
+    window.removeEventListener('resize', this._resize);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
   }
 
   // ── 지금 보여주는 유물 치우기 (다른 유물을 불러오기 전에) ──
@@ -608,6 +623,18 @@ export class ArtifactViewer {
   }
 }
 
+// ── GLB 로더는 하나만 만들어 계속 재사용 ──
+//  (예전에는 유물을 열 때마다 압축 해제용 작업 공간을 새로 만들고 닫지 않아 메모리가 계속 쌓였음)
+let _gltfLoader = null;
+function sharedGLTFLoader() {
+  if (!_gltfLoader) {
+    const draco = new DRACOLoader().setDecoderPath('vendor/three/examples/jsm/libs/draco/gltf/');
+    draco.setWorkerLimit(1);   // 휴대폰 메모리를 아끼도록 작업 공간 1개만
+    _gltfLoader = new GLTFLoader().setDRACOLoader(draco);
+  }
+  return _gltfLoader;
+}
+
 // ── 실패하면 다시 시도 (1초, 2초 쉬고) ──
 async function retry(fn, times = 3) {
   let last;
@@ -625,8 +652,7 @@ async function loadGeometry(url, { keepTexture = false } = {}) {
     const geo = await new STLLoader().loadAsync(url);
     return { geometry: mergeVertices(geo), material: null };
   }
-  const draco = new DRACOLoader().setDecoderPath('vendor/three/examples/jsm/libs/draco/gltf/');
-  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
+  const gltf = await sharedGLTFLoader().loadAsync(url);
   const geos = [];
   let material = null;
   gltf.scene.updateMatrixWorld(true);

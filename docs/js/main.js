@@ -301,6 +301,17 @@ async function getViewer() {
   viewer = new ArtifactViewer($('stage'), {
     // 그래픽 연결이 끊겼다 돌아오면 지금 유물을 다시 불러옴
     onContextRestored() { if (current && !screens.view.hidden) openViewer(); },
+    // 끊긴 채 돌아오지 않으면: 3D 화면을 버리고 안내 → 다시 시도하면 새로 만들어서 불러옴
+    onContextLost() {
+      viewer?.destroy(); viewer = null;
+      if (screens.view.hidden) return;
+      showError(
+        '<strong>3D 화면이 잠시 멈췄어요.</strong><br>' +
+        '휴대폰 메모리가 부족하면 생길 수 있어요. <b>다시 시도</b>를 눌러 주세요.<br>' +
+        '계속 안 되면 다른 앱을 닫고 <b>새로고침</b>해 주세요.',
+        openViewer,
+      );
+    },
     onMatchChange(matched) {
       document.body.classList.toggle('matched', matched);
       if (matched && !matchShown) {
