@@ -77,6 +77,11 @@
       <span class="found-pill" id="foundPill">찾았다!</span>
     </div>
     <div class="toast dark" id="scanToast"></div>
+    <!-- 순서가 아닌 유물을 스캔했을 때 여울 힌트 (시안 57·58) -->
+    <div class="hint-box" id="hintBox">
+      <span class="hint-pill" id="hint1"></span>
+      <span class="hint-pill" id="hint2"></span>
+    </div>
     <button class="btn-scan" id="btnScan" aria-label="스캔">
       <svg viewBox="10 10 106 106" aria-hidden="true"><path d="M25.1992 100.273H46.1992V108.676H25.1992L16.8013 100.801V82.4261H25.1992V100.273ZM109.199 100.801L100.801 108.676H79.8013V100.273H100.801V82.4261H109.199V100.801ZM99.7502 67.1991H26.2502V58.8011H99.7502V67.1991ZM46.1992 25.7272H25.1992V43.5741H16.8013V25.1991L25.1992 17.3241H46.1992V25.7272ZM109.199 25.1991V43.5741H100.801V25.7272H79.8013V17.3241H100.801L109.199 25.1991Z" fill="currentColor"/></svg>
     </button>
@@ -91,7 +96,7 @@
       <div class="stats">
         <div><small>걸린 시간</small><b id="statTime"></b></div>
         <div><small>스캔</small><b id="statScan"></b></div>
-        <div><small>힌트</small><b>00개</b></div>
+        <div><small>힌트</small><b id="statHint">00개</b></div>
       </div>
       <button class="btn-dark" id="btnView">시작하기</button>
     </div>

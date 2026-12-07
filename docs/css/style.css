@@ -185,6 +185,19 @@ body.mode-intro .steps { visibility: hidden; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 #scanToast { top: auto; bottom: calc(var(--safe-b) + 150px); }
+/* 여울 힌트 말풍선 (네모 칸 가운데) */
+.hint-box { position: absolute; left: 50%; top: 50%; width: calc(100% - 40px); transform: translate(-50%, -50%); height: 0; pointer-events: none; z-index: 1; }   /* 여울(2)이 말풍선 위에 보이도록 */
+.hint-pill {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%) scale(.7); opacity: 0;
+  width: max-content; max-width: 100%; padding: 9px 20px 9px 26px; border-radius: 999px;
+  background: rgba(159,65,0,.9); border: 1.5px solid var(--t60);
+  font-size: 15px; font-weight: 600; line-height: 21px; text-align: center; color: #fff;
+  transition: transform .4s cubic-bezier(.2,1.3,.4,1), opacity .35s ease;
+}
+.hint-pill em { color: #ffd2b4; }
+.hint-pill.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.hint-pill.up { opacity: .4; transform: translate(-50%, calc(-50% - 46px)) scale(.94); }
+
 /* 어두운 안내 상자 (여울 안내 카드와 같은 스타일) */
 .toast.dark {
   border-radius: 16px; padding: 14px 20px;

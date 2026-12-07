@@ -156,12 +156,20 @@ $('btnScan').addEventListener('click', async () => {
     showDebug(`${txt} (기준 ${Math.round(RECOGNITION.threshold * 100)}%)`);
   }
 
-  // 여울이 한 바퀴를 마치고 착지(찾음) 또는 깜박임(못 찾음)까지 기다림
-  await yeoul.finish(!!result.label);
+  // 찾은 유물이 '지금 찾을 차례'인지 확인
+  const scanned = result.label ? ARTIFACTS.find(a => a.classLabel === result.label) : null;
+  const target = currentTarget();
+  const wrong = scanned && target && scanned.id !== target.id;
+
+  // 여울이 한 바퀴를 마치고 착지(찾음) / 멈춤(힌트) / 깜박임(못 찾음)까지 기다림
+  await yeoul.finish(wrong ? 'hint' : !!scanned);
   frame.classList.remove('scanning');
 
-  if (result.label) {
-    current = ARTIFACTS.find(a => a.classLabel === result.label);
+  if (wrong) {
+    await showHint(scanned, target);
+    btn.disabled = false;
+  } else if (scanned) {
+    current = scanned;
     frame.classList.add('found');
     navigator.vibrate?.(60);
     setTimeout(openFoundPopup, 1300);
@@ -169,6 +177,37 @@ $('btnScan').addEventListener('click', async () => {
     btn.disabled = false;   // 안내 문구는 여울이 늘어질 때 이미 나옴 (onMiss)
   }
 });
+
+// ── 스캔 순서 · 힌트 ──
+// 지금 찾을 차례인 유물 (config의 ARTIFACTS 순서대로, 아직 못 찾은 첫 유물)
+function currentTarget() {
+  return READY_ARTIFACTS.find(a => !progress.has(a.id)) || null;
+}
+const hintsUsed = {};   // 유물별로 받은 힌트 수 (찾으면 팝업의 '힌트 N개'에 표시)
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+// 이름 뒤 '야/이야' (받침 여부)
+const ya = (word) => { const c = word.charCodeAt(word.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이야' : '야'; };
+
+async function showHint(scanned, target) {
+  const n = (hintsUsed[target.id] = (hintsUsed[target.id] || 0) + 1);
+  const first = progress.has(scanned.id)
+    ? '이건 <em>이미 스캔한 유물</em>이야!'
+    : `땡! 이건 <em>${scanned.name}</em>${ya(scanned.name)}.`;
+  const hint = target.hints[Math.min(n, target.hints.length) - 1];   // 1 재료 → 2 생김새 → 3번째부터 정답
+  const h1 = $('hint1'), h2 = $('hint2');
+  const perchBy = (el) => { const r = el.getBoundingClientRect(); yeoul.perch(r.left + 2, r.top + r.height / 2); };
+  h1.innerHTML = first; h2.innerHTML = hint;
+  h1.className = 'hint-pill show'; h2.className = 'hint-pill';
+  await wait(60); perchBy(h1);
+  navigator.vibrate?.([30, 50, 30]);
+  await wait(1600);
+  h1.classList.add('up');                 // 첫 말풍선은 위로 흐려지고
+  h2.classList.add('show');               // 힌트 말풍선이 나타남
+  await wait(60); perchBy(h2);
+  await wait(3400);
+  h1.className = h2.className = 'hint-pill';
+  yeoul.idle();
+}
 
 // ── 여울 안내 카드 ──
 const GUIDE = {
@@ -198,6 +237,7 @@ function openFoundPopup() {
   foundSeconds = sec;
   $('statTime').textContent = sec >= 60 ? `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초` : `${sec}초`;
   $('statScan').textContent = String(scanCount).padStart(2, '0') + '회';
+  $('statHint').textContent = String(hintsUsed[current.id] || 0).padStart(2, '0') + '개';
   $('popRoom').textContent = current.room;
   $('popName').textContent = current.name;
   $('popText').innerHTML = current.foundText;

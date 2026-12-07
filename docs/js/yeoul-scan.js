@@ -60,6 +60,12 @@ export class YeoulScan {
     this._hits = -1;
   }
 
+  // ── 화면의 한 점으로 날아가 앉기 (힌트 말풍선 옆) ──
+  perch(x, y) {
+    this.mode = 'perch';
+    this._perch = { from: { ...(this.shown || { x, y }) }, to: { x, y }, t0: performance.now() };
+  }
+
   // ── 스캔 시작 ──
   scan() {
     // 이전 스캔이 아직 안 끝났으면 정리
@@ -73,11 +79,12 @@ export class YeoulScan {
   }
 
   // ── 스캔 결과 전달. 착지 / 꺼졌다 켜지기 연출이 끝나면 resolve ──
-  finish(found) {
+  // result: true(찾음) / false(못 찾음) / 'hint'(다른 유물 – 그 자리에 멈추고 힌트로 이어짐)
+  finish(result) {
     return new Promise((resolve) => {
       const s = this._scan;
       if (!s || this.mode !== 'scan') return resolve();
-      s.result = found ? 'found' : 'miss';
+      s.result = result === 'hint' ? 'hint' : result ? 'found' : 'miss';
       s.done = resolve;
       // 안전장치: 애니메이션이 어떤 이유로 멈춰도 몇 초 뒤엔 반드시 다음으로
       setTimeout(() => {
@@ -132,6 +139,7 @@ export class YeoulScan {
     if (this.idleSince) this.idleSince += ms;
     if (this.phaseT0) this.phaseT0 += ms;
     if (this._scan) { this._scan.t0 += ms; if (this._scan.endT0) this._scan.endT0 += ms; }
+    if (this._perch) this._perch.t0 += ms;
     if (this.history) this.history.forEach(h => { h.t += ms; });
   }
 
@@ -215,6 +223,17 @@ export class YeoulScan {
       this.light += (1 - this.light) * Math.min(1, dt * 6);
     }
 
+    // ───── 힌트 말풍선 옆에 앉기 ─────
+    if (this.mode === 'perch') {
+      const pr = this._perch, k = ease(clamp01((now - pr.t0) / 450));
+      const arc = Math.sin(k * Math.PI) * 18;
+      x = lerp(pr.from.x, pr.to.x, k) + bob.x * 0.3 * k;
+      y = lerp(pr.from.y, pr.to.y, k) - arc + bob.y * 0.3 * k;
+      scale = 1.1;
+      follow = 30;
+      this.orbitAlpha = Math.max(0, this.orbitAlpha - dt * 2);
+    }
+
     // ───── 스캔 ─────
     if (this.mode === 'scan') {
       const s = this._scan, t = (now - s.t0) / 1000;
@@ -247,13 +266,13 @@ export class YeoulScan {
       if (arrived) {
         if (!s.endT0) s.endT0 = now;
         const et = (now - s.endT0) / 1000;
-        if (s.result === 'found') {
-          // 그 자리에 멈춰 빛이 퍼지고, 천천히 둥둥으로 이어짐
+        if (s.result === 'found' || s.result === 'hint') {
+          // 그 자리에 멈춰 (찾았으면 빛이 퍼지고) 천천히 둥둥으로 이어짐
           const k = ease(clamp01(et / 0.6));
           x = p.x + bob.x * k;
           y = p.y + bob.y * k;
           scale = lerp(scale, 1.15, ease(clamp01(et / 0.3)));
-          if (!s.burstDone) { s.burstDone = true; this.burst = 1; }
+          if (s.result === 'found' && !s.burstDone) { s.burstDone = true; this.burst = 1; }
           if (s.done) { const d = s.done; s.done = null; d(); }
         } else {
           // 깜박 → 꺼지며 축 늘어짐 → 잠깐 꺼짐 → 지지직 켜지며 다시 떠오름
