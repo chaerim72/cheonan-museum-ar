@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────
 //  화면 흐름: 인트로 → 스캔 → 찾았다! 팝업 → 3D 보기
 // ─────────────────────────────────────────────
-import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION, INTRO } from './config.js';
+import { ARTIFACTS, READY_ARTIFACTS, RECOGNITION, INTRO, SECTION_HINT_TIMES } from './config.js';
 import { Recognizer } from './recognizer.js';
 import { YeoulScan } from './yeoul-scan.js';
 import { progress, renderProgress, renderBook, setupProfileEditor, fillCard, setupFlip } from './collection.js';
@@ -61,7 +61,7 @@ function show(name) {
   if (name === 'scan') yeoul.start(); else yeoul.stop();
   // 3D는 3D 화면에서만 그림 / 3D 화면에서는 카메라 영상을 멈춰 그래픽 부담을 줄임
   if (name === 'view') { viewer?.resume(); video.pause(); }
-  else { viewer?.pause(); if (name === 'scan' && video.srcObject) video.play().catch(() => {}); }
+  else { viewer?.pause(); stopSectionHints?.(); if (name === 'scan' && video.srcObject) video.play().catch(() => {}); }
   document.body.className = 'mode-' + name;
   const step = { intro: -1, scan: 1, view: 2 }[name];
   [...$('steps').children].forEach((d, i) => d.classList.toggle('on', i === step));
@@ -329,6 +329,7 @@ async function getViewer() {
     },
     onMatchChange(matched) {
       document.body.classList.toggle('matched', matched);
+      if (matched) stopSectionHints();   // 정답을 찾으면 힌트 그만
       if (matched && !matchShown) {
         matchShown = true;
         navigator.vibrate?.([40, 60, 40]);
@@ -407,6 +408,44 @@ setupFlip();
 $('btnCardClose').addEventListener('click', openBook);
 $('btnBook').addEventListener('click', () => { $('popFound').hidden = true; openBook(); });
 
+// ── 단면 게임 힌트: 내부 모드에서 오래 걸리면 여울이 단계별로 힌트 ──
+//  - 받은 힌트 단계는 유물별로 기억 → 외부를 눌렀다 다시 내부를 눌러도 '다음' 힌트가 나옴
+//  - 외부를 누르면 시간만 0초로 돌아감
+//  - 3번째까지 다 받은 뒤에는 3번째(거의 정답) 힌트를 다시 보여줌
+let sectionTimer = null, sectionStart = 0, sectionHide = null;
+const sectionStep = {};   // 유물 id → 지금까지 받은 힌트 수
+const hintGap = (k) => SECTION_HINT_TIMES[Math.min(k, SECTION_HINT_TIMES.length - 1)] - (k > 0 ? SECTION_HINT_TIMES[Math.min(k - 1, SECTION_HINT_TIMES.length - 2)] : 0);
+function startSectionHints() {
+  stopSectionHints();
+  if (!current?.sectionHints?.length) return;
+  sectionStart = performance.now();
+  sectionTimer = setInterval(() => {
+    if (screens.view.hidden || !$('popMatch').hidden) return;
+    const k = sectionStep[current.id] || 0;
+    // 첫 힌트는 SECTION_HINT_TIMES[0]초, 다음 힌트부터는 힌트 사이 간격만큼 (기본 30초씩)
+    const need = k === 0 ? SECTION_HINT_TIMES[0] : hintGap(k);
+    if ((performance.now() - sectionStart) / 1000 >= need) {
+      const text = current.sectionHints[Math.min(k, current.sectionHints.length - 1)];
+      sectionStep[current.id] = k + 1;
+      sectionStart = performance.now();   // 다음 힌트까지 다시 셈
+      showSectionHint(text);
+    }
+  }, 500);
+}
+function stopSectionHints() {
+  clearInterval(sectionTimer); sectionTimer = null;
+  clearTimeout(sectionHide);
+  $('viewHint').classList.remove('show');
+}
+function showSectionHint(html) {
+  $('viewToast').classList.remove('show');
+  $('viewHintText').innerHTML = html;
+  $('viewHint').classList.add('show');
+  navigator.vibrate?.([30, 50, 30]);
+  clearTimeout(sectionHide);
+  sectionHide = setTimeout(() => $('viewHint').classList.remove('show'), 5500);
+}
+
 // 외부 / 내부 토글
 function setMode(mode, { silent = false } = {}) {
   const seg = $('modeToggle');
@@ -414,6 +453,8 @@ function setMode(mode, { silent = false } = {}) {
   for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   document.body.classList.toggle('inner', mode === 'inner');
   viewer?.setMode(mode);
+  // 단면 힌트 타이머: 내부를 누른 순간부터 / 외부를 누르면 초기화
+  if (mode === 'inner') startSectionHints(); else stopSectionHints();
   const toast = $('viewToast');
   if (mode === 'inner') {
     toast.innerHTML = '확대하면 <em>더 깊이</em>, 축소하면 얕게 잘려요.<br>왼쪽 위 모양과 같은 단면을 찾아보세요!';

@@ -199,6 +199,19 @@ body.mode-intro .steps { visibility: hidden; }
 .hint-pill.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .hint-pill.up { opacity: .4; transform: translate(-50%, calc(-50% - 46px)) scale(.94); }
 
+/* 단면 게임 여울 힌트 (화면 위쪽) */
+.view-hint {
+  position: absolute; left: 50%; top: calc(var(--safe-t) + 160px); transform: translate(-50%, -8px) scale(.9);
+  width: max-content; max-width: calc(100% - 48px); padding: 10px 22px 10px 28px; border-radius: 999px;
+  background: rgba(159,65,0,.92); border: 1.5px solid var(--t60); color: #fff;
+  font-size: 15px; font-weight: 600; line-height: 21px; text-align: center;
+  opacity: 0; transition: opacity .35s ease, transform .4s cubic-bezier(.2,1.3,.4,1); pointer-events: none !important; z-index: 5;
+}
+.view-hint em { color: #ffd2b4; }
+.view-hint.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+/* 여울: 말풍선 왼쪽 위 둥근 모서리 테두리 위 */
+.view-hint-dot { left: 5px; top: 5px; margin: -9px 0 0 -9px; transform-origin: center; }   /* 둥근 모서리(반지름≈21px)의 45° 지점 */
+
 /* 어두운 안내 상자 (여울 안내 카드와 같은 스타일) */
 .toast.dark {
   border-radius: 16px; padding: 14px 20px;
