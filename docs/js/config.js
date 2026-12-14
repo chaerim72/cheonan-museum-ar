@@ -155,6 +155,7 @@ export const SECTION_HINT_TIMES = [30, 60, 90];
 export const RECOGNITION = {
   modelUrl: 'tm-model/',     // Teachable Machine에서 내보낸 파일(model.json 등)을 넣는 폴더
   threshold: 0.9,            // 이 확률 이상이면 "찾았다!" (주소 끝에 ?debug 를 붙이면 스캔할 때 확률이 보여요)
+  second: 0.25,              // 이미 찾은 유물과 같이 찍혔을 때, 지금 찾을 유물이 이 확률 이상이면 인정
   samples: 8,                // 스캔 버튼을 누르면 몇 장을 보고 판단할지
   sampleInterval: 90,        // 각 장 사이 간격(ms)
 };

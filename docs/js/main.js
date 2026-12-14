@@ -154,7 +154,7 @@ $('btnScan').addEventListener('click', async () => {
   try {
     // 안전장치: 인식이 10초 넘게 걸리면 실패로 처리 (무한 로딩 방지)
     result = await Promise.race([
-      recognizer.scan(video, READY_ARTIFACTS.map(a => a.classLabel)),
+      recognizer.scan(video, READY_ARTIFACTS.map(a => a.classLabel), frame),
       new Promise(res => setTimeout(() => res({ label: null, timeout: true }), 10000)),
     ]);
   } catch (e) {
@@ -169,8 +169,13 @@ $('btnScan').addEventListener('click', async () => {
   }
 
   // 찾은 유물이 '지금 찾을 차례'인지 확인
-  const scanned = result.label ? ARTIFACTS.find(a => a.classLabel === result.label) : null;
+  let scanned = result.label ? ARTIFACTS.find(a => a.classLabel === result.label) : null;
   const target = currentTarget();
+  // 이미 찾은 유물이 1등이어도, 지금 찾을 유물이 네모 안에 같이 보이면(확률 RECOGNITION.second 이상) 그쪽으로 인정
+  //  (예: 뒤주를 찍는데 앞에 있는 항아리가 같이 찍힌 경우)
+  const guessed = ARTIFACTS.find(a => a.classLabel === (result.label || result.guess));
+  if (target && guessed && guessed.id !== target.id && progress.has(guessed.id)
+      && (result.scores?.[target.classLabel] || 0) >= RECOGNITION.second) scanned = target;
   const wrong = scanned && target && scanned.id !== target.id;
 
   // 여울이 한 바퀴를 마치고 착지(찾음) / 멈춤(힌트) / 깜박임(못 찾음)까지 기다림

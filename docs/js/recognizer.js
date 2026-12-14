@@ -17,6 +17,32 @@ function loadScript(src) {
   });
 }
 
+/**
+ * 화면의 스캔 네모(frameEl) 안에 보이는 부분만 카메라 영상에서 잘라 224×224 캔버스로
+ *  - 카메라는 화면을 꽉 채우게(object-fit: cover) 보이므로, 그 배율을 거꾸로 계산해서 자름
+ *  - 사진 수집 모드(?collect)도 같은 함수로 잘라야 학습 사진과 인식 화면이 똑같아짐
+ */
+const cropCanvas = document.createElement('canvas');
+cropCanvas.width = cropCanvas.height = 224;
+export function cropToFrame(video, frameEl, out = cropCanvas) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const box = video.getBoundingClientRect(), r = frameEl?.getBoundingClientRect();
+  let sx, sy, size;
+  if (vw && vh && r && r.width > 0 && box.width > 0) {
+    const scale = Math.max(box.width / vw, box.height / vh);        // 화면 1px = 영상 1/scale px
+    const ox = box.left + (box.width - vw * scale) / 2, oy = box.top + (box.height - vh * scale) / 2;
+    size = Math.min(Math.max(r.width, r.height) / scale, vw, vh);
+    sx = (r.left + r.width / 2 - ox) / scale - size / 2;
+    sy = (r.top + r.height / 2 - oy) / scale - size / 2;
+    sx = Math.max(0, Math.min(vw - size, sx));
+    sy = Math.max(0, Math.min(vh - size, sy));
+  } else {                                                         // 네모를 못 찾으면 예전처럼 가운데 정사각형
+    size = Math.min(vw, vh); sx = (vw - size) / 2; sy = (vh - size) / 2;
+  }
+  out.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, out.width, out.height);
+  return out;
+}
+
 export class Recognizer {
   constructor() {
     this.model = null;
@@ -64,7 +90,7 @@ export class Recognizer {
    * 카메라 영상 여러 장을 보고 가장 확률이 높은 클래스를 돌려줌
    * @returns {{label: string|null, prob: number}}
    */
-  async scan(video, labels) {
+  async scan(video, labels, frameEl) {
     if (!this.ready) this.ready = this._init();   // release() 뒤라면 다시 불러오기
     await this.ready;
     if (this.demo) {
@@ -74,7 +100,7 @@ export class Recognizer {
     }
     const sums = {};
     for (let i = 0; i < RECOGNITION.samples; i++) {
-      const preds = await this.model.predict(video);
+      const preds = await this.model.predict(cropToFrame(video, frameEl));
       for (const p of preds) sums[p.className] = (sums[p.className] || 0) + p.probability;
       await sleep(RECOGNITION.sampleInterval);
     }

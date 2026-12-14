@@ -1,11 +1,12 @@
 // ─────────────────────────────────────────────
 //  사진 수집 모드 (주소 끝에 ?collect)
 //  - 클래스 버튼을 누르고 있는 동안 카메라 영상에서 1초에 약 5장씩 저장
-//  - 실제 인식과 똑같이 화면 가운데 정사각형을 224×224로 잘라 저장
+//  - 실제 인식과 똑같이 스캔 네모 안쪽만 224×224로 잘라 저장
 //  - [다운로드]를 누르면 클래스별 폴더로 묶인 zip 파일이 저장됨 → Teachable Machine에 업로드
 //    (폴더 이름: 유물 id(예: galgibi), 없음 = none)
 // ─────────────────────────────────────────────
 import { READY_ARTIFACTS as ARTIFACTS } from './config.js';
+import { cropToFrame } from './recognizer.js';
 
 const JSZIP = 'vendor/jszip/jszip.min.js';
 const SIZE = 224;          // Teachable Machine 이미지 모델 입력 크기
@@ -56,10 +57,9 @@ export async function startCollect() {
   // 가운데 정사각형 잘라서 224×224 JPEG로
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
-  const ctx = canvas.getContext('2d');
+  const frameEl = ui.querySelector('.collect-frame');
   const grab = () => new Promise((res) => {
-    const w = video.videoWidth, h = video.videoHeight, s = Math.min(w, h);
-    ctx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
+    cropToFrame(video, frameEl, canvas);
     canvas.toBlob(res, 'image/jpeg', 0.9);
   });
 
